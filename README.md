@@ -19,4 +19,24 @@ Open [the health endpoint](http://localhost:5080/health) or run `curl --fail htt
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.
 - [AGENTS.md](AGENTS.md) lists the local verification commands and shared workflow.
 - [docs/skills.md](docs/skills.md) records the installed agent skills and upstream versions.
-- [GitHub Actions](.github/workflows/ci.yml) checks C# formatting and builds on pull requests and pushes to `main`. Builds on `main` also publish a downloadable API artifact.
+- [GitHub Actions](.github/workflows/ci.yml) checks C# formatting, builds a Release version, and smoke tests `/health` on pull requests and pushes to `main`.
+- [deploy/Dockerfile](deploy/Dockerfile) packages the published API as a non-root ASP.NET Core container.
+
+## Container delivery
+
+On `main`, GitHub Actions uploads the verified API artifact. A separate job packages that artifact, smoke tests the container, and pushes the image to private GitHub Container Registry with `main` and `sha-<commit>` tags.
+
+Sign in to `ghcr.io` with a GitHub personal access token that has `read:packages` and access to the package. Then pull and start the published image.
+
+```sh
+docker pull ghcr.io/mikolaj-olesinski/docplanner-task:main
+docker run --rm -p 127.0.0.1:5080:8080 ghcr.io/mikolaj-olesinski/docplanner-task:main
+```
+
+To build an image from a checkout, publish the API and use the publish directory as the Docker build context.
+
+```sh
+publish_dir=$(mktemp -d)
+dotnet publish src/Docplanner.Listings.Api --configuration Release --output "$publish_dir"
+docker build --file - --tag docplanner-listings-api:local "$publish_dir" < deploy/Dockerfile
+```
