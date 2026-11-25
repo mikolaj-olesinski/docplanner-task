@@ -1,0 +1,7 @@
+node_modules/
+.env
+data/local/
+
+[Bb]in/
+[Oo]bj/
+TestResults/
