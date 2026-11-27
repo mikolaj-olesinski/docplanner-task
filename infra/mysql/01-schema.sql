@@ -9,6 +9,8 @@ CREATE TABLE import_runs (
     fetched INT UNSIGNED NOT NULL,
     saved INT UNSIGNED NOT NULL,
     rejected INT UNSIGNED NOT NULL,
+    -- Photos stored in the local photo volume by this run, including ones already on disk.
+    photos_saved INT UNSIGNED NOT NULL DEFAULT 0,
     error_message VARCHAR(255) NULL,
     -- Celery node that ran the last attempt, e.g. celery@worker-otodom.
     worker VARCHAR(255) NULL,
@@ -53,4 +55,17 @@ CREATE TABLE listings (
     KEY listings_cross_listing (cross_listing_ref),
     -- ngram tokenizes Polish words without a stemmer.
     FULLTEXT KEY listings_text (title, description) WITH PARSER ngram
+);
+
+-- One row per photo, in the portal's order; position 0 is the main photo.
+-- Files live in the local photo volume, never in Git. local_path is NULL when the
+-- download failed or the import ran offline, so the CDN URL remains the fallback.
+CREATE TABLE listing_photos (
+    listing_id BIGINT UNSIGNED NOT NULL,
+    position TINYINT UNSIGNED NOT NULL,
+    source_url VARCHAR(1000) NOT NULL,
+    local_path VARCHAR(255) NULL,
+    size_bytes INT UNSIGNED NULL,
+    PRIMARY KEY (listing_id, position),
+    CONSTRAINT listing_photos_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE
 );

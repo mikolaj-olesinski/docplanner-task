@@ -12,6 +12,7 @@ from mysql.connector import errorcode
 import json
 from datetime import datetime, timezone
 
+import photos
 from sources import SOURCES, read_source
 from web import SourceUnavailable
 
@@ -98,7 +99,9 @@ def listing_row(source, run_id, listing):
     return (source, *values, json.dumps(listing.source_fields, ensure_ascii=False), run_id)
 
 
-def store_run(run_id, source, attempts, batch=None, error=None, worker=None, started_at=None):
+def store_run(run_id, source, attempts, batch=None, error=None, worker=None, started_at=None, photo_map=None):
+    photo_map = photo_map or {}
+    photos_saved = sum(photo.local_path is not None for items in photo_map.values() for photo in items)
     fetched = batch.fetched if batch else 0
     saved = len(batch.listings) if batch else 0
     rejected = batch.rejected if batch else 0
@@ -109,10 +112,12 @@ def store_run(run_id, source, attempts, batch=None, error=None, worker=None, sta
             cursor.execute(
                 """
                 INSERT INTO import_runs
-                    (id, source, status, attempts, fetched, saved, rejected, error_message, worker, started_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    (id, source, status, attempts, fetched, saved, rejected, photos_saved,
+                     error_message, worker, started_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (run_id, source, status, attempts, fetched, saved, rejected, error, worker, started_at),
+                (run_id, source, status, attempts, fetched, saved, rejected, photos_saved,
+                 error, worker, started_at),
             )
         except mysql.connector.IntegrityError as exc:
             if exc.errno != errorcode.ER_DUP_ENTRY:
@@ -122,8 +127,37 @@ def store_run(run_id, source, attempts, batch=None, error=None, worker=None, sta
 
         if saved:
             cursor.executemany(UPSERT_LISTING, [listing_row(source, run_id, item) for item in batch.listings])
+            replace_photos(cursor, source, photo_map)
         connection.commit()
     return status
+
+
+def replace_photos(cursor, source, photo_map):
+    """Make each listing's photo rows match the latest import."""
+    if not photo_map:
+        return
+    external_ids = list(photo_map)
+    placeholders = ", ".join(["%s"] * len(external_ids))
+    cursor.execute(
+        f"SELECT external_id, id FROM listings WHERE source = %s AND external_id IN ({placeholders})",
+        (source, *external_ids),
+    )
+    listing_ids = dict(cursor.fetchall())
+    cursor.execute(
+        f"DELETE FROM listing_photos WHERE listing_id IN ({', '.join(['%s'] * len(listing_ids))})",
+        tuple(listing_ids.values()),
+    )
+    rows = [
+        (listing_ids[external_id], photo.position, photo.source_url, photo.local_path, photo.size_bytes)
+        for external_id, items in photo_map.items()
+        for photo in items
+    ]
+    if rows:
+        cursor.executemany(
+            "INSERT INTO listing_photos (listing_id, position, source_url, local_path, size_bytes) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            rows,
+        )
 
 
 @app.task(
@@ -140,8 +174,12 @@ def import_source(self, source, fail_attempts=0, offline=False):
     try:
         if attempt <= fail_attempts:
             raise SourceUnavailable("Simulated source outage")
-        store_run(self.request.id, source, attempt, batch=read_source(source, offline),
-                  worker=self.request.hostname, started_at=started_at)
+        batch = read_source(source, offline)
+        # Photos are fetched before the database transaction, so the transaction stays short.
+        fetch_photos = photos.without_download if offline else lambda item: photos.download(source, item)
+        photo_map = {item.external_id: fetch_photos(item) for item in batch.listings}
+        store_run(self.request.id, source, attempt, batch=batch, worker=self.request.hostname,
+                  started_at=started_at, photo_map=photo_map)
     except (SourceUnavailable, mysql.connector.Error) as exc:
         retryable = isinstance(exc, (SourceUnavailable, mysql.connector.OperationalError))
         if isinstance(exc, mysql.connector.Error):

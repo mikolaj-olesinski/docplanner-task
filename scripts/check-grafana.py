@@ -67,6 +67,8 @@ def check_data(grafana):
     assert results["Cross-listed pairs"][0]["Pairs"] == 1, results["Cross-listed pairs"]
     coverage = {row["Source"]: row["Listings"] for row in results["Listings and field coverage by source"]}
     assert coverage == {"olx": 2, "otodom": 2}, coverage
+    # Tests import offline, so photo URLs are recorded but no file is stored.
+    assert results["Photos stored"][0]["Photos"] == 0, results["Photos stored"]
 
 
 def check_queues(grafana, timeout=60):
