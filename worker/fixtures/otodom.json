@@ -1,0 +1,50 @@
+[
+  {
+    "id": 9000001,
+    "title": "Synthetic 2-room flat with balcony",
+    "slug": "synthetic-2-room-flat-ID0001",
+    "url": "https://www.otodom.pl/pl/oferta/synthetic-2-room-flat-ID0001",
+    "description": "Bright flat after renovation.<br><br>Second floor, <b>balcony</b>&nbsp;facing south.",
+    "createdAt": "2026-11-20T08:30:00Z",
+    "market": "SECONDARY",
+    "advertiserType": "private",
+    "source": "urn:site:otodompl",
+    "externalId": null,
+    "characteristics": [
+      {"key": "price", "value": "569000"},
+      {"key": "price_per_m", "value": "11380"},
+      {"key": "m", "value": "50"},
+      {"key": "rooms_num", "value": "2"},
+      {"key": "floor_no", "value": "floor_2"}
+    ],
+    "location": {
+      "coordinates": {"latitude": 50.06143, "longitude": 19.93658},
+      "reverseGeocoding": {"locations": [
+        {"locationLevel": "city_or_village", "name": "Kraków"},
+        {"locationLevel": "district", "name": "Stare Miasto"}
+      ]}
+    }
+  },
+  {
+    "id": 9000002,
+    "title": "Synthetic flat copied from another portal, price on request",
+    "slug": "synthetic-cross-listed-ID0002",
+    "description": null,
+    "createdAt": "2026-11-21T10:00:00+01:00",
+    "market": "PRIMARY",
+    "advertiserType": "business",
+    "source": "urn:site:olxpl",
+    "externalId": "8000002",
+    "characteristics": [
+      {"key": "m", "value": "64.5"},
+      {"key": "rooms_num", "value": "more"},
+      {"key": "floor_no", "value": "ground_floor"}
+    ],
+    "location": {"reverseGeocoding": {"locations": [{"locationLevel": "city_or_village", "name": "Kraków"}]}}
+  },
+  {
+    "id": null,
+    "title": "Offer without an identifier is rejected",
+    "slug": "synthetic-missing-id"
+  }
+]

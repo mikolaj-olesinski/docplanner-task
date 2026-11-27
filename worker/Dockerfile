@@ -10,4 +10,6 @@ COPY *.py ./
 COPY fixtures ./fixtures
 USER worker
 
-CMD ["celery", "-A", "pipeline", "worker", "--loglevel=INFO", "--concurrency=2", "-Q", "listings.import"]
+# Each container serves one source queue, named by LISTINGS_QUEUE, one job at a time.
+ENV LISTINGS_QUEUE=listings.import.otodom
+CMD ["sh", "-c", "exec celery -A pipeline worker --loglevel=INFO --concurrency=1 -Q \"$LISTINGS_QUEUE\""]

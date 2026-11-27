@@ -1,28 +1,80 @@
 import unittest
+from datetime import datetime
 from decimal import Decimal
 
-from sources import read_source
+from listing import clean_text, decimal, floor, rooms
+from sources import SOURCES, read_source, sample
 
 
-class FixtureSourceTests(unittest.TestCase):
-    def test_sample_a_normalizes_localized_prices_and_rejects_missing_identity(self):
-        batch = read_source("sample-a")
-        self.assertEqual(batch.fetched, 3)
-        self.assertEqual(batch.rejected, 1)
-        self.assertEqual(
-            batch.listings,
-            [("a-1", "Kraków · 42 m²", Decimal("499000.50")), ("a-2", "Łódź · 50 m²", None)],
-        )
+class NormalizationTests(unittest.TestCase):
+    def test_numbers_accept_machine_and_comma_forms_and_reject_noise(self):
+        self.assertEqual(decimal("44.47"), Decimal("44.47"))
+        self.assertEqual(decimal("44,47"), Decimal("44.47"))
+        self.assertEqual(decimal(569000), Decimal("569000.00"))
+        self.assertIsNone(decimal("ask"))
+        self.assertIsNone(decimal(0))
+        self.assertIsNone(decimal(None))
 
-    def test_sample_b_keeps_its_own_ids_and_parses_numeric_prices(self):
-        batch = read_source("sample-b")
-        self.assertEqual(batch.fetched, 2)
-        self.assertEqual(batch.rejected, 0)
-        self.assertEqual(
-            batch.listings,
-            [("a-1", "Poznań · 37 m²", Decimal("389000.00")), ("b-2", "Gdynia · 44 m²", None)],
-        )
+    def test_rooms_and_floors_map_source_codes(self):
+        self.assertEqual([rooms("2"), rooms("two"), rooms("TWO"), rooms("more")], [2, 2, 2, None])
+        self.assertEqual([floor("floor_3"), floor("ground_floor"), floor("floor_0"), floor("cellar")], [3, 0, 0, None])
+
+    def test_description_html_becomes_plain_paragraphs(self):
+        self.assertEqual(clean_text("A<br><br>B <b>bold</b>&nbsp;text"), "A\n\nB bold text")
+        self.assertIsNone(clean_text("<br />"))
+
+
+class OtodomFixtureTests(unittest.TestCase):
+    def test_offers_are_normalized_and_an_offer_without_id_is_rejected(self):
+        batch = read_source("otodom", offline=True)
+        self.assertEqual((batch.fetched, batch.rejected, len(batch.listings)), (3, 1, 2))
+
+        first, cross_listed = batch.listings
+        self.assertEqual(first.external_id, "9000001")
+        self.assertEqual((first.city, first.district), ("Kraków", "Stare Miasto"))
+        self.assertEqual((first.price_pln, first.area_m2, first.rooms, first.floor),
+                         (Decimal("569000.00"), Decimal("50.00"), 2, 2))
+        self.assertEqual(first.description, "Bright flat after renovation.\n\nSecond floor, balcony facing south.")
+        self.assertEqual(first.published_at, datetime(2026, 11, 20, 8, 30))
+        self.assertEqual((first.market, first.advertiser_type), ("secondary", "private"))
+        self.assertIsNone(first.cross_listing_ref)
+
+        self.assertEqual(cross_listed.url, "https://www.otodom.pl/pl/oferta/synthetic-cross-listed-ID0002")
+        self.assertIsNone(cross_listed.price_pln)
+        self.assertIsNone(cross_listed.rooms)
+        self.assertEqual(cross_listed.floor, 0)
+        self.assertEqual(cross_listed.cross_listing_ref, "olx:8000002")
+        self.assertEqual(cross_listed.published_at, datetime(2026, 11, 21, 9, 0))
+
+
+class OlxFixtureTests(unittest.TestCase):
+    def test_offers_are_normalized_and_foreign_currency_is_not_stored_as_pln(self):
+        batch = read_source("olx", offline=True)
+        self.assertEqual((batch.fetched, batch.rejected), (2, 0))
+
+        studio, new_build = batch.listings
+        self.assertEqual((studio.external_id, studio.city, studio.district), ("8000001", "Kraków", "Prądnik Czerwony"))
+        self.assertEqual((studio.price_pln, studio.area_m2, studio.rooms, studio.floor),
+                         (Decimal("399000.00"), Decimal("28.50"), 1, 4))
+        self.assertEqual(studio.description, "Studio, 28,5 m2.\n\nAvailable from January.")
+        self.assertEqual(studio.advertiser_type, "private")
+        self.assertTrue(studio.source_fields["approximateLocation"])
+
+        self.assertIsNone(new_build.price_pln)
+        self.assertIsNone(new_build.description)
+        self.assertIsNone(new_build.district)
+        self.assertEqual((new_build.rooms, new_build.floor, new_build.market), (3, 17, "primary"))
+
+
+class RegistryTests(unittest.TestCase):
+    def test_each_source_has_its_own_queue(self):
+        self.assertEqual(len({source.queue for source in SOURCES.values()}), len(SOURCES))
+
+    def test_sample_is_repeatable(self):
+        pool = list(range(100))
+        self.assertEqual(sample(pool, 10), sample(pool, 10))
+        self.assertEqual(len(set(sample(pool, 10))), 10)
 
     def test_unrecognized_source_is_rejected(self):
         with self.assertRaises(KeyError):
-            read_source("../private")
+            read_source("../private", offline=True)
