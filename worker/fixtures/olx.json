@@ -6,15 +6,45 @@
     "description": "Studio, 28,5 m2.<br />\n<br />\nAvailable from January.",
     "createdTime": "2026-11-22T09:15:00+01:00",
     "isBusiness": false,
-    "map": {"lat": 50.0833, "lon": 19.9692, "show_detailed": false},
-    "price": {"regularPrice": {"value": 399000, "currencyCode": "PLN"}},
-    "location": {"cityName": "Kraków", "districtName": "Prądnik Czerwony"},
+    "map": {
+      "lat": 50.0833,
+      "lon": 19.9692,
+      "show_detailed": false
+    },
+    "price": {
+      "regularPrice": {
+        "value": 399000,
+        "currencyCode": "PLN"
+      }
+    },
+    "location": {
+      "cityName": "Kraków",
+      "districtName": "Prądnik Czerwony"
+    },
     "params": [
-      {"key": "price_per_m", "normalizedValue": "14000"},
-      {"key": "m", "normalizedValue": "28.5"},
-      {"key": "rooms", "normalizedValue": "one"},
-      {"key": "floor_select", "normalizedValue": "floor_4"},
-      {"key": "market", "normalizedValue": "secondary"}
+      {
+        "key": "price_per_m",
+        "normalizedValue": "14000"
+      },
+      {
+        "key": "m",
+        "normalizedValue": "28.5"
+      },
+      {
+        "key": "rooms",
+        "normalizedValue": "one"
+      },
+      {
+        "key": "floor_select",
+        "normalizedValue": "floor_4"
+      },
+      {
+        "key": "market",
+        "normalizedValue": "secondary"
+      }
+    ],
+    "photos": [
+      "https://ireland.apollo.olxcdn.com:443/v1/files/synthetic-olx-1/image;s=2000x2656"
     ]
   },
   {
@@ -24,14 +54,38 @@
     "description": "",
     "createdTime": "2026-11-21T10:00:00+01:00",
     "isBusiness": true,
-    "map": {"lat": 50.03, "lon": 19.95, "show_detailed": true},
-    "price": {"regularPrice": {"value": 150000, "currencyCode": "EUR"}},
-    "location": {"cityName": "Kraków", "districtName": null},
+    "map": {
+      "lat": 50.03,
+      "lon": 19.95,
+      "show_detailed": true
+    },
+    "price": {
+      "regularPrice": {
+        "value": 150000,
+        "currencyCode": "EUR"
+      }
+    },
+    "location": {
+      "cityName": "Kraków",
+      "districtName": null
+    },
     "params": [
-      {"key": "m", "normalizedValue": "64.5"},
-      {"key": "rooms", "normalizedValue": "three"},
-      {"key": "floor_select", "normalizedValue": "floor_17"},
-      {"key": "market", "normalizedValue": "primary"}
+      {
+        "key": "m",
+        "normalizedValue": "64.5"
+      },
+      {
+        "key": "rooms",
+        "normalizedValue": "three"
+      },
+      {
+        "key": "floor_select",
+        "normalizedValue": "floor_17"
+      },
+      {
+        "key": "market",
+        "normalizedValue": "primary"
+      }
     ]
   }
 ]

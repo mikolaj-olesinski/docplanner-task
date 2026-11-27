@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from decimal import Decimal
 
-from listing import clean_text, decimal, floor, rooms
+from listing import MAX_PHOTOS, clean_text, decimal, floor, photo_urls, rooms
 from sources import SOURCES, read_source, sample
 
 
@@ -24,6 +24,15 @@ class NormalizationTests(unittest.TestCase):
         self.assertIsNone(clean_text("<br />"))
 
 
+class PhotoUrlTests(unittest.TestCase):
+    def test_urls_get_one_cdn_size_lose_duplicates_and_are_capped(self):
+        base = "https://ireland.apollo.olxcdn.com/v1/files/a/image"
+        self.assertEqual(photo_urls([base, base + ";s=184x138", "http://insecure/x", None]),
+                         [base + ";s=1280x1024"])
+        many = [f"https://cdn.example/{n}/image" for n in range(MAX_PHOTOS + 5)]
+        self.assertEqual(len(photo_urls(many)), MAX_PHOTOS)
+
+
 class OtodomFixtureTests(unittest.TestCase):
     def test_offers_are_normalized_and_an_offer_without_id_is_rejected(self):
         batch = read_source("otodom", offline=True)
@@ -38,6 +47,11 @@ class OtodomFixtureTests(unittest.TestCase):
         self.assertEqual(first.published_at, datetime(2026, 11, 20, 8, 30))
         self.assertEqual((first.market, first.advertiser_type), ("secondary", "private"))
         self.assertIsNone(first.cross_listing_ref)
+        self.assertEqual(first.photo_urls, [
+            "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-1/image;s=1280x1024",
+            "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-2/image;s=1280x1024",
+        ])
+        self.assertEqual(cross_listed.photo_urls, [])
 
         self.assertEqual(cross_listed.url, "https://www.otodom.pl/pl/oferta/synthetic-cross-listed-ID0002")
         self.assertIsNone(cross_listed.price_pln)
@@ -59,6 +73,8 @@ class OlxFixtureTests(unittest.TestCase):
         self.assertEqual(studio.description, "Studio, 28,5 m2.\n\nAvailable from January.")
         self.assertEqual(studio.advertiser_type, "private")
         self.assertTrue(studio.source_fields["approximateLocation"])
+        self.assertEqual(studio.photo_urls,
+                         ["https://ireland.apollo.olxcdn.com:443/v1/files/synthetic-olx-1/image;s=1280x1024"])
 
         self.assertIsNone(new_build.price_pln)
         self.assertIsNone(new_build.description)

@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN useradd --create-home worker
+RUN useradd --create-home worker && mkdir -p /data/photos && chown worker /data/photos
 COPY *.py ./
 COPY fixtures ./fixtures
 USER worker

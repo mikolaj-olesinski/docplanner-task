@@ -135,13 +135,55 @@
       }
     },
     {
+      "id": 8,
+      "title": "Photos stored",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS Photos FROM listing_photos WHERE local_path IS NOT NULL"
+        }
+      ],
+      "description": "Files in the local photo volume. Photos that failed to download keep only their CDN URL.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 4,
       "title": "Table size",
       "type": "table",
       "gridPos": {
-        "x": 12,
+        "x": 16,
         "y": 0,
-        "w": 12,
+        "w": 8,
         "h": 4
       },
       "datasource": {
@@ -176,7 +218,7 @@
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT source AS Source, COUNT(*) AS Listings, SUM(price_pln IS NULL) AS `No price`, SUM(area_m2 IS NULL) AS `No area`, SUM(rooms IS NULL) AS `No rooms`, SUM(floor IS NULL) AS `No floor`, SUM(district IS NULL) AS `No district`, SUM(description IS NULL) AS `No description`, SUM(market = 'primary') AS `Primary market`, SUM(advertiser_type = 'private') AS `Private sellers`, MAX(updated_at) AS `Last update` FROM listings GROUP BY source ORDER BY source"
+          "rawSql": "SELECT source AS Source, COUNT(*) AS Listings, SUM(price_pln IS NULL) AS `No price`, SUM(area_m2 IS NULL) AS `No area`, SUM(rooms IS NULL) AS `No rooms`, SUM(floor IS NULL) AS `No floor`, SUM(district IS NULL) AS `No district`, SUM(description IS NULL) AS `No description`, SUM(market = 'primary') AS `Primary market`, SUM(advertiser_type = 'private') AS `Private sellers`, SUM(NOT EXISTS (SELECT 1 FROM listing_photos p WHERE p.listing_id = listings.id AND p.local_path IS NOT NULL)) AS `No photo`, ROUND((SELECT COUNT(*) FROM listing_photos p JOIN listings l ON l.id = p.listing_id WHERE l.source = listings.source AND p.local_path IS NOT NULL) / COUNT(*), 1) AS `Photos per listing`, MAX(updated_at) AS `Last update` FROM listings GROUP BY source ORDER BY source"
         }
       ],
       "description": "Missing values are stored as NULL, never as zero."

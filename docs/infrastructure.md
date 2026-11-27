@@ -36,10 +36,15 @@ Adding a source means adding an adapter, one entry in `SOURCES` (`worker/sources
 
 ## Data model
 
-`infra/mysql/01-schema.sql` defines two tables.
+`infra/mysql/01-schema.sql` defines three tables.
 
-- `listings` holds one row per offer: price, price per m², area, rooms, floor, market, advertiser type, city, district, coordinates, description, a link to the original offer, and selected raw fields (`source_fields`, JSON) for audit and re-parsing. Missing values are `NULL`, never zero. Contact details and photos are not stored.
-- `import_runs` holds one row per job: source, worker, attempts, counts, error, and the start and end of the last attempt.
+- `listings` holds one row per offer: price, price per m², area, rooms, floor, market, advertiser type, city, district, coordinates, description, a link to the original offer, and selected raw fields (`source_fields`, JSON) for audit and re-parsing. Missing values are `NULL`, never zero. Contact details are not stored.
+- `listing_photos` holds up to 10 photos per offer in the portal's order; position 0 is the main photo. Each row keeps the CDN URL (`source_url`) and the file in the local photo volume (`local_path`, relative to `/data/photos`). `local_path` is `NULL` when a download failed or the import ran offline.
+- `import_runs` holds one row per job: source, worker, attempts, counts (including photos stored), error, and the start and end of the last attempt.
+
+### Photos
+
+The worker downloads photos after reading the offers and before the database transaction, so the transaction stays short. Files are written to the `photos-data` Docker volume as `<source>/<external_id>/<position>.jpg`, at most 1280×1024 as served by the CDN. A file already on disk is not downloaded again, and a repeated import replaces the offer's photo rows. The CDN gets its own 0.25-second pause between requests. The volume never enters Git, and `data/photos/` is ignored in case photos are exported to the working tree. A full import stores about 890 photos, roughly 85 MiB.
 
 | Index | Query it serves |
 | --- | --- |
@@ -81,7 +86,7 @@ Open Grafana at `http://127.0.0.1:3000` (or `GRAFANA_PORT` from `.env`) with use
 | Dashboard | Shows | Data source |
 | --- | --- | --- |
 | [Listing imports](http://127.0.0.1:3000/d/listings-imports) | Totals by source, runs by worker with retries and duration, recent runs with errors | MySQL `import_runs` |
-| [Listings data](http://127.0.0.1:3000/d/listings-data) | Listing count, cross-listed pairs, the Kraków 40–80 m² count, missing values per field and source, price per m² by district, area bands, table and index size | MySQL `listings` |
+| [Listings data](http://127.0.0.1:3000/d/listings-data) | Listing count, cross-listed pairs, the Kraków 40–80 m² count, photos stored, missing values and photos per listing by source, price per m² by district, area bands, table and index size | MySQL `listings` |
 | [Queues and workers](http://127.0.0.1:3000/d/listings-queues) | Consumers per queue (a worker is online when its queue has one), dead-lettered jobs, queue depth, delivery and acknowledgement rates, broker connections and memory | Prometheus, scraping RabbitMQ's built-in exporter |
 
 Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs` and `listings`. [RabbitMQ Management](http://127.0.0.1:15672) remains available with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` for inspecting individual messages.
