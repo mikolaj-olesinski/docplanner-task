@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:5080
+
+### Newest offers, first page
+GET {{baseUrl}}/api/listings
+
+### Full-text search; every word must appear, accents and case are ignored
+GET {{baseUrl}}/api/listings?q=balkon+garaz
+
+### Filters, sorting and paging together
+GET {{baseUrl}}/api/listings?city=Kraków&district=Krowodrza&minPrice=500000&maxPrice=900000&minArea=40&minRooms=2&market=secondary&sort=priceAsc&page=1&pageSize=12
+
+### Values for the filter form
+GET {{baseUrl}}/api/listings/filters
+
+### One offer with description and photos
+GET {{baseUrl}}/api/listings/1
+
+### Offer that does not exist: 404 problem details
+GET {{baseUrl}}/api/listings/999999
+
+### Invalid parameters: 400 problem details
+GET {{baseUrl}}/api/listings?minPrice=5&maxPrice=1&pageSize=500&sort=cheapest
+
+### OpenAPI document
+GET {{baseUrl}}/openapi/v1.json

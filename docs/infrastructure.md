@@ -1,6 +1,6 @@
 # Import infrastructure
 
-The Compose stack imports real offers from Otodom and OLX through RabbitMQ. Each source has its own queue and its own Python worker. The ASP.NET Core project remains the web API and will read normalized listings in a later slice. [Data sources](data-sources.md) explains why these two portals were chosen and under which conditions their data is used.
+The Compose stack imports real offers from Otodom and OLX through RabbitMQ. Each source has its own queue and its own Python worker. The ASP.NET Core API reads the normalized listings; see the [API guide](api.md). [Data sources](data-sources.md) explains why these two portals were chosen and under which conditions their data is used.
 
 ```mermaid
 flowchart LR
@@ -48,6 +48,8 @@ Adding a source means adding an adapter, one entry in `SOURCES` (`worker/sources
 | `(city, price_pln)` | City equality plus a price range or price sort |
 | `(cross_listing_ref)` | Matching Otodom offers that name the OLX offer they were copied from |
 | `FULLTEXT (title, description) WITH PARSER ngram` | Text search in Polish without a stemmer |
+
+MySQL runs with `--innodb-ft-enable-stopword=OFF` (see `compose.yaml`). With InnoDB's default English stopword list the ngram parser silently leaves out every two-letter token that contains an `a` or an `i`, so words such as `garaż` or `balkon` could not be found. The setting applies when text is indexed. If the volume was created before this setting, rebuild the index once: `ALTER TABLE listings DROP INDEX listings_text, ADD FULLTEXT KEY listings_text (title, description) WITH PARSER ngram;`.
 
 The database uses the `utf8mb4_0900_ai_ci` collation, so a search for "krakow" matches "Kraków".
 
