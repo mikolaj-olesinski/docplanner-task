@@ -62,7 +62,14 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                 parameters,
                 cancellationToken: cancellationToken))).ToList();
 
-        var items = rows.Select(row => row.ToSummary(mainPhoto: null)).ToList();
+        var mainPhotos = rows.Count == 0
+            ? []
+            : (await connection.QueryAsync<PhotoRow>(
+                new CommandDefinition(
+                    "SELECT listing_id, position, source_url, local_path FROM listing_photos WHERE position = 0 AND listing_id IN @ids",
+                    new { ids = rows.Select(row => row.Id).ToArray() },
+                    cancellationToken: cancellationToken))).ToDictionary(photo => photo.ListingId, photo => photo.ToPhoto());
+        var items = rows.Select(row => row.ToSummary(mainPhotos.GetValueOrDefault(row.Id))).ToList();
         return new ListingPage(items, query.Page, query.PageSize, total, (total + query.PageSize - 1) / query.PageSize);
     }
 
@@ -80,7 +87,17 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                 """,
                 new { id },
                 cancellationToken: cancellationToken));
-        return row?.ToDetail(photos: []);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var photos = (await connection.QueryAsync<PhotoRow>(
+            new CommandDefinition(
+                "SELECT listing_id, position, source_url, local_path FROM listing_photos WHERE listing_id = @id ORDER BY position",
+                new { id },
+                cancellationToken: cancellationToken))).Select(photo => photo.ToPhoto()).ToList();
+        return row.ToDetail(photos);
     }
 
     /// <inheritdoc />
@@ -142,6 +159,12 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
             new((long)Id, Title, Description, City, District, Latitude, Longitude, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor,
                 ParseEnum<Market>(Market), ParseEnum<AdvertiserType>(AdvertiserType), Source, Url, Utc(PublishedAt),
                 Utc(FirstSeenAt)!.Value, Utc(UpdatedAt)!.Value, photos.Count > 0 ? photos[0] : null, photos);
+    }
+
+    private sealed record PhotoRow(ulong ListingId, byte Position, string SourceUrl, string? LocalPath)
+    {
+        // A stored file is served by this API; otherwise the browser falls back to the portal CDN.
+        public Photo ToPhoto() => new(LocalPath is null ? SourceUrl : PhotoFiles.RequestPath + "/" + LocalPath, SourceUrl);
     }
 
     private sealed record RangeRow(decimal? MinPrice, decimal? MaxPrice, decimal? MinArea, decimal? MaxArea, byte? MinRooms, byte? MaxRooms);

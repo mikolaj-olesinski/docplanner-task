@@ -17,6 +17,8 @@ public sealed class ApiFixture : IAsyncLifetime
         .Build();
     private WebApplicationFactory<Program>? _factory;
 
+    public string PhotoDirectory { get; } = Directory.CreateTempSubdirectory("photos").FullName;
+
     public HttpClient Client { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
@@ -29,8 +31,11 @@ public sealed class ApiFixture : IAsyncLifetime
             await new MySqlCommand(await File.ReadAllTextAsync("schema.sql") + SeedData.Sql, connection).ExecuteNonQueryAsync();
         }
 
+        Directory.CreateDirectory(Path.Combine(PhotoDirectory, "otodom", "a1"));
+        await File.WriteAllBytesAsync(Path.Combine(PhotoDirectory, "otodom", "a1", "0.jpg"), [1, 2, 3, 4]);
+
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseSetting("ConnectionStrings:Listings", _mysql.GetConnectionString()));
+            builder.UseSetting("ConnectionStrings:Listings", _mysql.GetConnectionString()).UseSetting("Photos:Directory", PhotoDirectory));
         Client = _factory.CreateClient();
     }
 
@@ -43,5 +48,6 @@ public sealed class ApiFixture : IAsyncLifetime
         }
 
         await _mysql.DisposeAsync();
+        Directory.Delete(PhotoDirectory, recursive: true);
     }
 }
