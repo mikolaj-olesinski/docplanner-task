@@ -28,7 +28,7 @@
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT source AS Source, SUM(fetched) AS Fetched, SUM(saved) AS Saved, SUM(rejected) AS Rejected, SUM(status = 'succeeded') AS Succeeded, SUM(status = 'failed') AS Failed FROM import_runs WHERE $__timeFilter(finished_at) GROUP BY source ORDER BY source"
+          "rawSql": "SELECT source AS Source, SUM(fetched) AS Fetched, SUM(saved) AS Saved, SUM(rejected) AS Rejected, SUM(photos_saved) AS Photos, SUM(status = 'succeeded') AS Succeeded, SUM(status = 'failed') AS Failed FROM import_runs WHERE $__timeFilter(finished_at) GROUP BY source ORDER BY source"
         }
       ],
       "description": "Saved counts rows accepted for upsert in each run. It can exceed the number of distinct listings over repeated imports."
@@ -76,7 +76,7 @@
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT finished_at AS Finished, id AS Run, source AS Source, worker AS Worker, status AS Status, attempts AS Attempts, fetched AS Fetched, saved AS Saved, rejected AS Rejected, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)`, error_message AS Error FROM import_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC, id DESC LIMIT 50"
+          "rawSql": "SELECT finished_at AS Finished, id AS Run, source AS Source, worker AS Worker, status AS Status, attempts AS Attempts, fetched AS Fetched, saved AS Saved, rejected AS Rejected, photos_saved AS Photos, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)`, error_message AS Error FROM import_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC, id DESC LIMIT 50"
         }
       ]
     }

@@ -64,6 +64,14 @@ class ImportPipelineTests(unittest.TestCase):
             [("olx", "8000002")],
         )
 
+        # Offline imports record photo URLs without downloading, and a replay does not duplicate them.
+        self.assertEqual(
+            query("SELECT l.external_id, p.position, p.local_path FROM listing_photos p "
+                  "JOIN listings l ON l.id = p.listing_id WHERE l.external_id IN ('9000001', '8000001') "
+                  "ORDER BY l.external_id, p.position"),
+            [("8000001", 0, None), ("9000001", 0, None), ("9000001", 1, None)],
+        )
+
         before = failed_queue_size()
         failed = enqueue("otodom", fail_attempts=3, offline=True)
         self.assertEqual(result(failed)[:5], ("failed", 3, 0, 0, 0))

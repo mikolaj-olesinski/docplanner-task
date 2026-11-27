@@ -4,7 +4,7 @@ The search page lists offer slugs. Each detail page embeds the full offer, inclu
 description and coordinates, in its __NEXT_DATA__ JSON.
 """
 
-from listing import Listing, clean_text, decimal, floor, market, rooms, timestamp
+from listing import Listing, clean_text, decimal, floor, market, photo_urls, rooms, timestamp
 from web import get, next_data
 
 SEARCH_URL = "https://www.otodom.pl/pl/wyniki/sprzedaz/mieszkanie/malopolskie/krakow/krakow/krakow?page={page}"
@@ -62,6 +62,7 @@ def parse_offer(ad):
         advertiser_type=ad.get("advertiserType") if ad.get("advertiserType") in ("private", "business") else None,
         cross_listing_ref=f"{cross_source}:{ad['externalId']}" if cross_source and ad.get("externalId") else None,
         published_at=timestamp(ad.get("createdAt")),
+        photo_urls=photo_urls(image.get("url") for image in ad.get("images") or []),
         source_fields={
             "characteristics": ad.get("characteristics", []),
             "features": ad.get("features", []),
