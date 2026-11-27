@@ -5,3 +5,5 @@ data/local/
 [Bb]in/
 [Oo]bj/
 TestResults/
+
+__pycache__/
