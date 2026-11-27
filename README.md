@@ -2,7 +2,7 @@
 
 A starter repository for the real estate listings exercise. The prototype will import roughly 100 real marketplace offers, normalize and store them in MySQL, and make them searchable through a web UI.
 
-The import pipeline is in place: two Celery workers fetch about 50 Kraków flats each from Otodom and OLX through RabbitMQ, normalize them, and store them in MySQL, with Grafana dashboards for imports, data quality, and queues. The ASP.NET Core API currently exposes a liveness endpoint. The repository also includes project skills for Codex and Claude Code and a GitHub Actions workflow.
+The import pipeline is in place: two Celery workers fetch about 50 Kraków flats each from Otodom and OLX through RabbitMQ, normalize them, and store them in MySQL, with Grafana dashboards for imports, data quality, and queues. The ASP.NET Core API serves the offers (search, filters, sorting, paging, details) and a liveness endpoint; see the [API guide](docs/api.md). The repository also includes project skills for Codex and Claude Code and a GitHub Actions workflow.
 
 ## Run locally
 

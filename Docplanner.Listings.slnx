@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="src/Docplanner.Listings.Api/Docplanner.Listings.Api.csproj" />
+  <Project Path="tests/Docplanner.Listings.Api.Tests/Docplanner.Listings.Api.Tests.csproj" />
 </Solution>

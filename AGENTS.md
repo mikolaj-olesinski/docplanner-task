@@ -24,6 +24,9 @@ Run the commands from the repository root. Apply `dotnet format Docplanner.Listi
 dotnet restore Docplanner.Listings.slnx
 dotnet format Docplanner.Listings.slnx --verify-no-changes --no-restore
 dotnet build Docplanner.Listings.slnx --configuration Release --no-restore
+dotnet test --solution Docplanner.Listings.slnx --configuration Release --no-build
 ```
+
+The API tests start a throwaway MySQL container, so Docker must be running. When an API change alters the contract, regenerate `docs/openapi.json` with `UPDATE_OPENAPI=1 dotnet test --solution Docplanner.Listings.slnx --configuration Release` and review the diff.
 
 Use the [infrastructure guide](docs/infrastructure.md) to run the worker and Compose integration tests. Run the relevant tests when the change has a test suite. Inspect the diff before handing it off. Summarize the outcome, the checks you ran, and anything the reviewer still needs to verify.

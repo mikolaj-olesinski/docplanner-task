@@ -1,0 +1,151 @@
+using System.Text;
+using Dapper;
+using MySqlConnector;
+
+namespace Docplanner.Listings.Api.Listings;
+
+/// <summary>MySQL implementation of <see cref="IListingService"/>. Parameters are always bound, never concatenated.</summary>
+public sealed class ListingService(MySqlDataSource dataSource) : IListingService
+{
+    static ListingService() => DefaultTypeMap.MatchNamesWithUnderscores = true;
+
+    private const string SummaryColumns = "l.id, l.title, l.city, l.district, l.price_pln, l.price_per_m2_pln, l.area_m2, l.rooms, l.floor, l.market, l.published_at";
+
+    // A word between double quotes is a phrase. With the ngram parser every one of its
+    // n-grams must follow the previous one, so "krak" matches "Kraków" but not "krakers".
+    private const string Match = "MATCH(l.title, l.description) AGAINST (@search IN BOOLEAN MODE)";
+
+    /// <inheritdoc />
+    public async Task<ListingPage> SearchAsync(ListingQuery query, CancellationToken cancellationToken)
+    {
+        var terms = ListingQuery.SearchTerms(query.Q);
+        var where = new StringBuilder("WHERE 1 = 1");
+        var parameters = new DynamicParameters();
+
+        if (terms.Count > 0)
+        {
+            parameters.Add("search", string.Join(' ', terms.Select(term => $"+\"{term}\"")));
+            where.Append(" AND ").Append(Match);
+        }
+
+        AddFilter(where, parameters, "l.city = @city", "city", query.City);
+        AddFilter(where, parameters, "l.district = @district", "district", query.District);
+        AddFilter(where, parameters, "l.price_pln >= @minPrice", "minPrice", query.MinPrice);
+        AddFilter(where, parameters, "l.price_pln <= @maxPrice", "maxPrice", query.MaxPrice);
+        AddFilter(where, parameters, "l.area_m2 >= @minArea", "minArea", query.MinArea);
+        AddFilter(where, parameters, "l.area_m2 <= @maxArea", "maxArea", query.MaxArea);
+        AddFilter(where, parameters, "l.rooms >= @minRooms", "minRooms", query.MinRooms);
+        AddFilter(where, parameters, "l.rooms <= @maxRooms", "maxRooms", query.MaxRooms);
+        AddFilter(where, parameters, "l.market = @market", "market", query.MarketFilter()?.ToString().ToLowerInvariant());
+
+        var sort = query.SortOrder() ?? (terms.Count > 0 ? ListingSort.Relevance : ListingSort.Newest);
+        // The id is the last key so that pages never overlap or skip offers that tie.
+        var orderBy = sort switch
+        {
+            ListingSort.Relevance => $"{Match} DESC, l.id DESC",
+            ListingSort.PriceAsc => "l.price_pln IS NULL, l.price_pln, l.id DESC",
+            ListingSort.PriceDesc => "l.price_pln IS NULL, l.price_pln DESC, l.id DESC",
+            ListingSort.PricePerM2Asc => "l.price_per_m2_pln IS NULL, l.price_per_m2_pln, l.id DESC",
+            ListingSort.AreaDesc => "l.area_m2 IS NULL, l.area_m2 DESC, l.id DESC",
+            _ => "l.published_at IS NULL, l.published_at DESC, l.id DESC",
+        };
+
+        parameters.Add("limit", query.PageSize);
+        parameters.Add("offset", (query.Page - 1) * query.PageSize);
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var total = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition($"SELECT COUNT(*) FROM listings l {where}", parameters, cancellationToken: cancellationToken));
+        var rows = (await connection.QueryAsync<SummaryRow>(
+            new CommandDefinition(
+                $"SELECT {SummaryColumns} FROM listings l {where} ORDER BY {orderBy} LIMIT @limit OFFSET @offset",
+                parameters,
+                cancellationToken: cancellationToken))).ToList();
+
+        var items = rows.Select(row => row.ToSummary(mainPhoto: null)).ToList();
+        return new ListingPage(items, query.Page, query.PageSize, total, (total + query.PageSize - 1) / query.PageSize);
+    }
+
+    /// <inheritdoc />
+    public async Task<ListingDetail?> GetAsync(long id, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<DetailRow>(
+            new CommandDefinition(
+                """
+                SELECT l.id, l.title, l.description, l.city, l.district, l.latitude, l.longitude, l.price_pln, l.price_per_m2_pln,
+                       l.area_m2, l.rooms, l.floor, l.market, l.advertiser_type, l.source, l.url, l.published_at,
+                       l.first_seen_at, l.updated_at
+                FROM listings l WHERE l.id = @id
+                """,
+                new { id },
+                cancellationToken: cancellationToken));
+        return row?.ToDetail(photos: []);
+    }
+
+    /// <inheritdoc />
+    public async Task<ListingFilters> GetFiltersAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var districts = (await connection.QueryAsync<DistrictOption>(
+            new CommandDefinition(
+                "SELECT DISTINCT city AS City, district AS District FROM listings WHERE city IS NOT NULL AND district IS NOT NULL ORDER BY city, district",
+                cancellationToken: cancellationToken))).ToList();
+        var cities = (await connection.QueryAsync<string>(
+            new CommandDefinition(
+                "SELECT DISTINCT city FROM listings WHERE city IS NOT NULL ORDER BY city",
+                cancellationToken: cancellationToken))).ToList();
+        var ranges = await connection.QuerySingleAsync<RangeRow>(
+            new CommandDefinition(
+                """
+                SELECT MIN(price_pln) AS min_price, MAX(price_pln) AS max_price, MIN(area_m2) AS min_area, MAX(area_m2) AS max_area,
+                       MIN(rooms) AS min_rooms, MAX(rooms) AS max_rooms
+                FROM listings
+                """,
+                cancellationToken: cancellationToken));
+        return new ListingFilters(
+            cities,
+            districts,
+            new Range<decimal>(ranges.MinPrice, ranges.MaxPrice),
+            new Range<decimal>(ranges.MinArea, ranges.MaxArea),
+            new Range<int>(ranges.MinRooms, ranges.MaxRooms));
+    }
+
+    private static void AddFilter(StringBuilder where, DynamicParameters parameters, string condition, string name, object? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        where.Append(" AND ").Append(condition);
+        parameters.Add(name, value);
+    }
+
+    private static DateTimeOffset? Utc(DateTime? value) =>
+        value is null ? null : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc));
+
+    private sealed record SummaryRow(
+        ulong Id, string Title, string? City, string? District, decimal? PricePln, decimal? PricePerM2Pln,
+        decimal? AreaM2, byte? Rooms, byte? Floor, string? Market, DateTime? PublishedAt)
+    {
+        public ListingSummary ToSummary(Photo? mainPhoto) =>
+            new((long)Id, Title, City, District, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor, ParseEnum<Market>(Market), Utc(PublishedAt), mainPhoto);
+    }
+
+    private sealed record DetailRow(
+        ulong Id, string Title, string? Description, string? City, string? District, decimal? Latitude, decimal? Longitude,
+        decimal? PricePln, decimal? PricePerM2Pln, decimal? AreaM2, byte? Rooms, byte? Floor, string? Market,
+        string? AdvertiserType, string Source, string Url, DateTime? PublishedAt, DateTime FirstSeenAt, DateTime UpdatedAt)
+    {
+        public ListingDetail ToDetail(IReadOnlyList<Photo> photos) =>
+            new((long)Id, Title, Description, City, District, Latitude, Longitude, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor,
+                ParseEnum<Market>(Market), ParseEnum<AdvertiserType>(AdvertiserType), Source, Url, Utc(PublishedAt),
+                Utc(FirstSeenAt)!.Value, Utc(UpdatedAt)!.Value, photos.Count > 0 ? photos[0] : null, photos);
+    }
+
+    private sealed record RangeRow(decimal? MinPrice, decimal? MaxPrice, decimal? MinArea, decimal? MaxArea, byte? MinRooms, byte? MaxRooms);
+
+    private static T? ParseEnum<T>(string? value) where T : struct, Enum =>
+        value is null ? null : Enum.Parse<T>(value, ignoreCase: true);
+}
