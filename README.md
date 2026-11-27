@@ -14,6 +14,10 @@ dotnet run --project src/Docplanner.Listings.Api -- --urls http://localhost:5080
 
 Open [the health endpoint](http://localhost:5080/health) or run `curl --fail http://localhost:5080/health`.
 
+## Import infrastructure
+
+The local Compose stack runs Python and Celery with RabbitMQ, MySQL, and Grafana. See [the infrastructure guide](docs/infrastructure.md) for the architecture, runnable scenarios, and Grafana dashboard.
+
 ## Repository
 
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.

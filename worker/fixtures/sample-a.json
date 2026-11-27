@@ -1,0 +1,5 @@
+[
+  {"id": "a-1", "title": "Kraków · 42 m²", "price": "499 000,50 zł"},
+  {"id": "a-2", "title": "Łódź · 50 m²"},
+  {"title": "Synthetic listing with no source ID", "price": 250000}
+]
