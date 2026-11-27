@@ -9,9 +9,12 @@ from celery.exceptions import Reject
 from kombu import Exchange, Queue
 from mysql.connector import errorcode
 
-from sources import SOURCES, read_source
+import json
+from datetime import datetime, timezone
 
-JOB_QUEUE = "listings.import"
+from sources import SOURCES, read_source
+from web import SourceUnavailable
+
 FAILED_QUEUE = "listings.failed"
 TRANSIENT_DB_ERRORS = {
     errorcode.CR_CONNECTION_ERROR,
@@ -24,17 +27,23 @@ TRANSIENT_DB_ERRORS = {
     errorcode.ER_LOCK_DEADLOCK,
     errorcode.ER_LOCK_WAIT_TIMEOUT,
 }
-jobs = Queue(
-    JOB_QUEUE,
-    Exchange("listings", type="topic"),
-    routing_key=JOB_QUEUE,
-    queue_arguments={
-        "x-queue-type": "quorum",
-        "x-dead-letter-exchange": "listings.dead",
-        "x-dead-letter-routing-key": FAILED_QUEUE,
-        "x-dead-letter-strategy": "at-least-once",
-        "x-overflow": "reject-publish",
-    },
+# A topic exchange lets RabbitMQ handle retry delays natively.
+listings_exchange = Exchange("listings", type="topic")
+# One durable queue per source, so a slow or failing source never delays the other one.
+job_queues = tuple(
+    Queue(
+        source.queue,
+        listings_exchange,
+        routing_key=source.queue,
+        queue_arguments={
+            "x-queue-type": "quorum",
+            "x-dead-letter-exchange": "listings.dead",
+            "x-dead-letter-routing-key": FAILED_QUEUE,
+            "x-dead-letter-strategy": "at-least-once",
+            "x-overflow": "reject-publish",
+        },
+    )
+    for source in SOURCES.values()
 )
 failed_jobs = Queue(
     FAILED_QUEUE,
@@ -47,8 +56,8 @@ rabbit_user = quote(os.environ["RABBITMQ_USER"], safe="")
 rabbit_password = quote(os.environ["RABBITMQ_PASSWORD"], safe="")
 app = Celery("listings", broker=f"amqp://{rabbit_user}:{rabbit_password}@rabbitmq:5672//")
 app.conf.update(
-    task_queues=(jobs,),
-    task_default_queue=JOB_QUEUE,
+    task_queues=job_queues,
+    task_default_queue=job_queues[0].name,
     task_default_delivery_mode="persistent",
     task_create_missing_queues=False,
     task_ignore_result=True,
@@ -69,7 +78,27 @@ def database():
     )
 
 
-def store_run(run_id, source, attempts, batch=None, error=None):
+LISTING_COLUMNS = (
+    "external_id", "url", "title", "description", "city", "district", "latitude", "longitude",
+    "price_pln", "price_per_m2_pln", "area_m2", "rooms", "floor", "market", "advertiser_type",
+    "cross_listing_ref", "published_at",
+)
+UPSERT_LISTING = f"""
+    INSERT INTO listings (source, {", ".join(LISTING_COLUMNS)}, source_fields, last_run_id)
+    VALUES (%s, {", ".join(["%s"] * len(LISTING_COLUMNS))}, %s, %s) AS incoming
+    ON DUPLICATE KEY UPDATE
+        {", ".join(f"{column} = incoming.{column}" for column in LISTING_COLUMNS[1:])},
+        source_fields = incoming.source_fields,
+        last_run_id = incoming.last_run_id
+"""
+
+
+def listing_row(source, run_id, listing):
+    values = tuple(getattr(listing, column) for column in LISTING_COLUMNS)
+    return (source, *values, json.dumps(listing.source_fields, ensure_ascii=False), run_id)
+
+
+def store_run(run_id, source, attempts, batch=None, error=None, worker=None, started_at=None):
     fetched = batch.fetched if batch else 0
     saved = len(batch.listings) if batch else 0
     rejected = batch.rejected if batch else 0
@@ -79,10 +108,11 @@ def store_run(run_id, source, attempts, batch=None, error=None):
         try:
             cursor.execute(
                 """
-                INSERT INTO import_runs (id, source, status, attempts, fetched, saved, rejected, error_message)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO import_runs
+                    (id, source, status, attempts, fetched, saved, rejected, error_message, worker, started_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (run_id, source, status, attempts, fetched, saved, rejected, error),
+                (run_id, source, status, attempts, fetched, saved, rejected, error, worker, started_at),
             )
         except mysql.connector.IntegrityError as exc:
             if exc.errno != errorcode.ER_DUP_ENTRY:
@@ -91,20 +121,9 @@ def store_run(run_id, source, attempts, batch=None, error=None):
             return cursor.fetchone()[0]
 
         if saved:
-            cursor.executemany(
-                """
-                INSERT INTO listings (source, external_id, title, price_pln)
-                VALUES (%s, %s, %s, %s) AS incoming
-                ON DUPLICATE KEY UPDATE title = incoming.title, price_pln = incoming.price_pln
-                """,
-                [(source, *listing) for listing in batch.listings],
-            )
+            cursor.executemany(UPSERT_LISTING, [listing_row(source, run_id, item) for item in batch.listings])
         connection.commit()
     return status
-
-
-class SourceUnavailable(Exception):
-    pass
 
 
 @app.task(
@@ -115,20 +134,25 @@ class SourceUnavailable(Exception):
     reject_on_worker_lost=True,
     max_retries=2,
 )
-def import_source(self, source, fail_attempts=0):
+def import_source(self, source, fail_attempts=0, offline=False):
     attempt = self.request.retries + 1
+    started_at = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
         if attempt <= fail_attempts:
             raise SourceUnavailable("Simulated source outage")
-        store_run(self.request.id, source, attempt, batch=read_source(source))
+        store_run(self.request.id, source, attempt, batch=read_source(source, offline),
+                  worker=self.request.hostname, started_at=started_at)
     except (SourceUnavailable, mysql.connector.Error) as exc:
         retryable = isinstance(exc, (SourceUnavailable, mysql.connector.OperationalError))
         if isinstance(exc, mysql.connector.Error):
             retryable = retryable or exc.errno in TRANSIENT_DB_ERRORS
         if retryable and self.request.retries < self.max_retries:
-            raise self.retry(exc=exc, countdown=2 * attempt) from exc
+            # Name the queue explicitly: a retry would otherwise go to the default queue.
+            queue = SOURCES[source].queue
+            raise self.retry(exc=exc, countdown=2 * attempt, queue=queue, routing_key=queue) from exc
         try:
-            status = store_run(self.request.id, source, attempt, error=str(exc)[:255])
+            status = store_run(self.request.id, source, attempt, error=str(exc)[:255],
+                               worker=self.request.hostname, started_at=started_at)
         except mysql.connector.Error:
             logging.getLogger(__name__).exception("Could not record terminal import failure")
         else:
@@ -137,15 +161,23 @@ def import_source(self, source, fail_attempts=0):
         raise Reject(str(exc), requeue=False) from exc
 
 
-def enqueue(source, fail_attempts=0):
+def enqueue(source, fail_attempts=0, offline=False, queue=None):
+    """Publish one import job to the source's queue and return its run ID."""
+    queue = queue or SOURCES[source].queue
     with app.producer_or_acquire() as producer:
         failed_jobs.bind(producer.channel).declare()
-        return import_source.apply_async(args=(source, fail_attempts), producer=producer).id
+        result = import_source.apply_async(
+            args=(source, fail_attempts, offline), queue=queue, routing_key=queue, producer=producer
+        )
+        return result.id
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Enqueue a synthetic listings import.")
-    parser.add_argument("source", choices=SOURCES)
-    parser.add_argument("--fail-attempts", type=int, choices=range(4), default=0)
+    parser = argparse.ArgumentParser(description="Queue a listings import for one or more sources.")
+    parser.add_argument("sources", nargs="+", choices=[*SOURCES, "all"])
+    parser.add_argument("--offline", action="store_true", help="read synthetic fixtures instead of the live site")
+    parser.add_argument("--fail-attempts", type=int, choices=range(4), default=0, help="simulate source outages")
     args = parser.parse_args()
-    print(enqueue(args.source, args.fail_attempts))
+    names = list(SOURCES) if "all" in args.sources else list(dict.fromkeys(args.sources))
+    for name in names:
+        print(name, enqueue(name, args.fail_attempts, args.offline))

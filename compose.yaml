@@ -38,15 +38,48 @@ services:
       timeout: 5s
       retries: 20
 
-  worker:
+  # One worker per source. Each consumes only its own queue, one job at a time.
+  worker-otodom: &worker
     build: ./worker
+    hostname: worker-otodom
     environment:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Copy .env.example to .env}
       RABBITMQ_USER: ${RABBITMQ_USER:?Copy .env.example to .env}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Copy .env.example to .env}
+      LISTINGS_QUEUE: listings.import.otodom
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A pipeline inspect ping --destination celery@$$HOSTNAME --timeout 5"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker-olx:
+    <<: *worker
+    hostname: worker-olx
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Copy .env.example to .env}
+      RABBITMQ_USER: ${RABBITMQ_USER:?Copy .env.example to .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Copy .env.example to .env}
+      LISTINGS_QUEUE: listings.import.olx
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
       rabbitmq:
         condition: service_healthy
 
@@ -70,8 +103,11 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      prometheus:
+        condition: service_healthy
 
 volumes:
   mysql-data:
   rabbitmq-data:
   grafana-data:
+  prometheus-data:

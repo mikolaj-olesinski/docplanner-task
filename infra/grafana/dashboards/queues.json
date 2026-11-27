@@ -1,0 +1,210 @@
+{
+  "uid": "listings-queues",
+  "title": "Queues and workers",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Workers online (consumers per queue)",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue) (rabbitmq_detailed_queue_consumers{queue=~\"listings.import.*\"})",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "description": "Each source queue should have exactly one consumer: its worker. Zero means the worker is down.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Dead-lettered jobs waiting",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_detailed_queue_messages{queue=\"listings.failed\"})",
+          "legendFormat": "listings.failed"
+        }
+      ],
+      "description": "Jobs that failed after their last retry. Inspect them in RabbitMQ Management.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Queue depth",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue) (rabbitmq_detailed_queue_messages_ready{queue=~\"listings.import.*\"})",
+          "legendFormat": "{{queue}} ready"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (queue) (rabbitmq_detailed_queue_messages_unacked{queue=~\"listings.import.*\"})",
+          "legendFormat": "{{queue}} in progress"
+        }
+      ],
+      "description": "In progress counts jobs a worker has taken but not yet acknowledged."
+    },
+    {
+      "id": 4,
+      "title": "Deliveries and acknowledgements per minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue) (rate(rabbitmq_detailed_queue_messages_delivered_total{queue=~\"listings.import.*\"}[2m])) * 60",
+          "legendFormat": "{{queue}} delivered"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (queue) (rate(rabbitmq_detailed_queue_messages_acked_total{queue=~\"listings.import.*\"}[2m])) * 60",
+          "legendFormat": "{{queue}} acked"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (queue) (rate(rabbitmq_detailed_queue_messages_redelivered_total{queue=~\"listings.import.*\"}[2m])) * 60",
+          "legendFormat": "{{queue}} redelivered"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Broker connections and channels",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_connections)",
+          "legendFormat": "connections"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rabbitmq_channels)",
+          "legendFormat": "channels"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Broker memory",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "listings-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_process_resident_memory_bytes)",
+          "legendFormat": "resident memory"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
