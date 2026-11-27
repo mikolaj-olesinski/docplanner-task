@@ -1,25 +1,55 @@
 # Import infrastructure
 
-The Compose stack demonstrates queued ingestion with two synthetic sources. The Python worker owns ingestion. The ASP.NET Core project remains the web API and will read normalized listings in a later slice.
+The Compose stack imports real offers from Otodom and OLX through RabbitMQ. Each source has its own queue and its own Python worker. The ASP.NET Core project remains the web API and will read normalized listings in a later slice. [Data sources](data-sources.md) explains why these two portals were chosen and under which conditions their data is used.
 
 ```mermaid
 flowchart LR
-    Enqueue["Manual enqueue"] --> Jobs["RabbitMQ · listings.import"]
-    Jobs --> Worker["Python worker · Celery"]
-    Sources["Two synthetic sources"] --> Worker
-    Worker -->|"retry with a delay"| Jobs
-    Worker -->|"reject after last attempt"| Failed["RabbitMQ · listings.failed"]
-    Worker -->|"save listings and run result"| DB[("MySQL")]
-    DB -->|"read-only import run history"| Grafana["Grafana"]
+    CLI["scripts/import.sh"] --> Exchange["RabbitMQ · listings exchange"]
+    Exchange --> QO["queue · listings.import.otodom"]
+    Exchange --> QX["queue · listings.import.olx"]
+    QO --> WO["worker-otodom · Celery"]
+    QX --> WX["worker-olx · Celery"]
+    Otodom["otodom.pl"] --> WO
+    OLX["olx.pl"] --> WX
+    WO & WX -->|"retry with a delay"| Exchange
+    WO & WX -->|"reject after last attempt"| Failed["queue · listings.failed"]
+    WO & WX -->|"upsert listings and run result"| DB[("MySQL")]
+    Rabbit["RabbitMQ metrics"] --> Prom["Prometheus"]
+    DB --> Grafana["Grafana"]
+    Prom --> Grafana
 ```
+
+## Why one queue and one worker per source
+
+- **Isolation.** Otodom needs about 52 page requests per import and OLX about 2. A slow, blocked, or retrying source never delays the other one.
+- **Politeness per site.** Each worker runs one job at a time and pauses 1.5 seconds between its requests, so each site sees a single, slow client.
+- **Visible state.** Queue depth, consumers, and acknowledgements in Grafana map directly to one source and one worker.
+
+Adding a source means adding an adapter, one entry in `SOURCES` (`worker/sources.py`), and one worker service in `compose.yaml`.
 
 ## What happens to an import
 
-1. The enqueue command sends a persistent task for one source and prints its run ID. RabbitMQ confirms publication.
-2. One Celery worker container has two execution slots so one source can complete while the other waits for a retry. The worker validates the input and normalizes prices, titles, and source IDs.
-3. MySQL records the run and upserts listings in one transaction. The listing identity is `(source, external_id)`. A replay with the same run ID also leaves its existing result unchanged. Celery acknowledges a successful task after the transaction commits.
-4. A simulated source outage or a transient MySQL error gets up to two retries, with delays of two and four seconds handled by RabbitMQ. After the third failed attempt, the worker records the terminal result when MySQL is available and rejects the message to the dead-letter queue. RabbitMQ uses a single local node with durable data volumes.
-5. Grafana reads the `import_runs` table using a user that can only select from that table. It shows counts by source and recent runs, including the number of attempts and the last error. **Saved** counts rows accepted for upsert in each run. It can exceed the number of distinct listings over repeated imports.
+1. `scripts/import.sh` publishes a persistent task for each source to its own quorum queue and prints the run ID. RabbitMQ confirms publication.
+2. The source's worker takes the task. The adapter reads the JSON that the portal embeds in its pages, draws the sample with a fixed seed, and normalizes each offer into one `Listing` record (`worker/listing.py`). Offers without an ID, title, or URL are counted as rejected.
+3. MySQL records the run and upserts listings in one transaction. The listing identity is `(source, external_id)`, so a repeated import updates offers instead of duplicating them. A replay with the same run ID leaves its result unchanged. Celery acknowledges the task after the transaction commits.
+4. A source error (HTTP failure, timeout, missing page data) or a transient MySQL error gets up to two retries, with delays of two and four seconds handled by RabbitMQ. Retries stay on the source's queue. After the third failed attempt, the worker records the terminal result and rejects the message to the dead-letter queue `listings.failed`.
+
+## Data model
+
+`infra/mysql/01-schema.sql` defines two tables.
+
+- `listings` holds one row per offer: price, price per m², area, rooms, floor, market, advertiser type, city, district, coordinates, description, a link to the original offer, and selected raw fields (`source_fields`, JSON) for audit and re-parsing. Missing values are `NULL`, never zero. Contact details and photos are not stored.
+- `import_runs` holds one row per job: source, worker, attempts, counts, error, and the start and end of the last attempt.
+
+| Index | Query it serves |
+| --- | --- |
+| `UNIQUE (source, external_id)` | Upsert on repeated imports without duplicates |
+| `(city, area_m2)` | City equality plus an area range, e.g. Kraków 40–80 m² |
+| `(city, price_pln)` | City equality plus a price range or price sort |
+| `(cross_listing_ref)` | Matching Otodom offers that name the OLX offer they were copied from |
+| `FULLTEXT (title, description) WITH PARSER ngram` | Text search in Polish without a stemmer |
+
+The database uses the `utf8mb4_0900_ai_ci` collation, so a search for "krakow" matches "Kraków".
 
 ## Run locally
 
@@ -28,28 +58,38 @@ Use Docker Engine with the [Docker Compose plugin](https://docs.docker.com/compo
 ```sh
 cp .env.example .env
 docker compose up --build --detach --wait
-docker compose exec -T worker python -m unittest -v test_sources test_integration
+scripts/import.sh            # both sources from the live sites, about 2 minutes
+scripts/import.sh olx        # one source
+scripts/import.sh all --offline              # synthetic fixtures, no network
+scripts/import.sh otodom --offline --fail-attempts 1   # simulate an outage and a retry
 ```
 
-The integration tests submit five jobs and cover a successful import, recovery after a retry, repeated import without duplicate listings, a terminal failure, and an unexpected task exception. Both failure cases reach the dead-letter queue. The jobs also create data for the dashboard.
-
-- Open [Listing imports](http://127.0.0.1:3000/d/listings-imports) with user `admin` and `GRAFANA_ADMIN_PASSWORD` from `.env`.
-- Open [RabbitMQ Management](http://127.0.0.1:15672) with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`. Inspect `listings.import` and `listings.failed` under Queues and Streams.
-
-To dispatch the cases individually, run these commands. Each prints a task ID that you can find in Grafana.
+Each command prints one run ID per source. The tests use only the synthetic fixtures:
 
 ```sh
-docker compose exec -T worker python -m pipeline sample-a
-docker compose exec -T worker python -m pipeline sample-b --fail-attempts 1
-docker compose exec -T worker python -m pipeline sample-a --fail-attempts 3
+docker compose exec -T worker-otodom python -m unittest -v test_sources test_integration
 ```
 
-Run `docker compose down` to stop the stack and retain local data. MySQL provisions the tables and Grafana user when the volume is initialized. If first-time initialization is interrupted, stop the stack and use a new Compose project name to create a fresh demo volume. Keep the demo credentials local. Grafana and RabbitMQ Management bind to loopback, and MySQL and AMQP use the Compose network.
+The integration tests cover an import by each worker, recovery after a retry, a repeated import without duplicate listings, cross-listing detection, a terminal failure, and an unexpected task exception. Both failure cases reach the dead-letter queue. Run them on a separate stack or volume if you want a demo database with only real offers, because the fixture offers are stored like any other.
 
-## Scheduling and real sources
+## Dashboards
 
-The CLI is the current entry point. When the source adapters are ready, a single cron entry or one Celery Beat instance can submit one job per source. Batch size, retry classification, and cadence should come from the observed source behavior. Add live adapters after probing and verifying source reuse conditions.
+Open Grafana at `http://127.0.0.1:3000` (or `GRAFANA_PORT` from `.env`) with user `admin` and `GRAFANA_ADMIN_PASSWORD`.
 
-Grafana queries MySQL for durable run results. RabbitMQ Management covers queue state today. If the demo needs queue depth and throughput over time, add RabbitMQ's Prometheus exporter and the Prometheus data source to the same Grafana instance. [RabbitMQ monitoring guide](https://www.rabbitmq.com/docs/prometheus)
+| Dashboard | Shows | Data source |
+| --- | --- | --- |
+| [Listing imports](http://127.0.0.1:3000/d/listings-imports) | Totals by source, runs by worker with retries and duration, recent runs with errors | MySQL `import_runs` |
+| [Listings data](http://127.0.0.1:3000/d/listings-data) | Listing count, cross-listed pairs, the Kraków 40–80 m² count, missing values per field and source, price per m² by district, area bands, table and index size | MySQL `listings` |
+| [Queues and workers](http://127.0.0.1:3000/d/listings-queues) | Consumers per queue (a worker is online when its queue has one), dead-lettered jobs, queue depth, delivery and acknowledgement rates, broker connections and memory | Prometheus, scraping RabbitMQ's built-in exporter |
 
-GitHub Actions runs the Compose integration tests and queries both Grafana panels on pull requests and pushes to `main`. The .NET verification job runs in parallel. The API container is published on `main` after both verification jobs pass.
+Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs` and `listings`. [RabbitMQ Management](http://127.0.0.1:15672) remains available with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` for inspecting individual messages.
+
+Worker metrics come from RabbitMQ and `import_runs` rather than from Celery events. The common Celery exporter declares transient non-exclusive queues, which RabbitMQ 4 no longer permits by default.
+
+Run `docker compose down` to stop the stack and keep local data, or `docker compose down --volumes` to start from an empty database. MySQL creates the tables and the Grafana user only when its volume is first initialized, so schema changes need a fresh volume. Grafana, Prometheus, and RabbitMQ Management bind to loopback, and MySQL and AMQP stay on the Compose network.
+
+## Scheduling
+
+The CLI is the entry point today. A single cron entry or one Celery Beat instance could submit one job per source. Cadence should follow how often offers change and the operator's terms.
+
+GitHub Actions runs the Compose integration tests and checks all three dashboards on pull requests and pushes to `main`. The .NET verification job runs in parallel. The API container is published on `main` after both verification jobs pass.

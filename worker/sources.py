@@ -1,39 +1,54 @@
+"""Source registry: which adapter reads each source and how the sample is drawn."""
+
 import json
-import re
+import random
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 
-SOURCES = ("sample-a", "sample-b")
+import olx
+import otodom
+from listing import SourceBatch
+
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
-PRICE = re.compile(r"(?:[0-9]{1,10}|[0-9]{1,3}(?: [0-9]{3}){1,3})(?:[.,][0-9]{1,2})?")
+SAMPLE_SEED = 20261127
 
 
-@dataclass
-class SourceBatch:
-    fetched: int
-    rejected: int
-    listings: list[tuple[str, str, Decimal | None]]
+@dataclass(frozen=True)
+class Source:
+    name: str
+    queue: str
+    search_pages: int
+    sample_size: int
 
 
-def price_pln(value):
-    if value is None:
-        return None
-    text = str(value).replace("\u00a0", " ").strip().removesuffix("zł").strip()
-    if not PRICE.fullmatch(text):
-        return None
-    price = Decimal(text.replace(" ", "").replace(",", "."))
-    return price.quantize(Decimal("0.01")) if 0 < price < 10_000_000_000 else None
+SOURCES = {
+    "otodom": Source("otodom", "listings.import.otodom", search_pages=2, sample_size=50),
+    "olx": Source("olx", "listings.import.olx", search_pages=2, sample_size=50),
+}
 
 
-def read_source(source):
-    if source not in SOURCES:
-        raise KeyError(source)
-    records = json.loads((FIXTURE_DIR / f"{source}.json").read_text(encoding="utf-8"))
-    listings = []
-    for record in records:
-        external_id = record.get("id", "").strip()
-        title = record.get("title", "").strip()
-        if external_id and title:
-            listings.append((external_id, title, price_pln(record.get("price"))))
+def sample(items, size, seed=SAMPLE_SEED):
+    """Draw a repeatable random sample from the candidate pool."""
+    items = list(items)
+    return items if len(items) <= size else random.Random(seed).sample(items, size)
+
+
+def read_live(source):
+    if source.name == "otodom":
+        slugs = sample(otodom.search_slugs(source.search_pages), source.sample_size)
+        return [otodom.fetch_offer(slug) for slug in slugs], otodom.parse_offer
+    offers = sample(olx.search_offers(source.search_pages), source.sample_size)
+    return offers, olx.parse_offer
+
+
+def read_fixture(source):
+    """Synthetic offers in the source's own JSON shape, for tests and offline demos."""
+    records = json.loads((FIXTURE_DIR / f"{source.name}.json").read_text(encoding="utf-8"))
+    return records, otodom.parse_offer if source.name == "otodom" else olx.parse_offer
+
+
+def read_source(name, offline=False):
+    source = SOURCES[name]
+    records, parse = read_fixture(source) if offline else read_live(source)
+    listings = [listing for listing in map(parse, records) if listing is not None]
     return SourceBatch(len(records), len(records) - len(listings), listings)

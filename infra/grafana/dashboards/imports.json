@@ -4,14 +4,25 @@
   "schemaVersion": 39,
   "timezone": "utc",
   "refresh": "10s",
-  "time": { "from": "now-24h", "to": "now" },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
   "panels": [
     {
       "id": 1,
       "title": "Import totals by source",
       "type": "table",
-      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 7 },
-      "datasource": { "type": "mysql", "uid": "listings-mysql" },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
       "targets": [
         {
           "refId": "A",
@@ -19,20 +30,53 @@
           "format": "table",
           "rawSql": "SELECT source AS Source, SUM(fetched) AS Fetched, SUM(saved) AS Saved, SUM(rejected) AS Rejected, SUM(status = 'succeeded') AS Succeeded, SUM(status = 'failed') AS Failed FROM import_runs WHERE $__timeFilter(finished_at) GROUP BY source ORDER BY source"
         }
-      ]
+      ],
+      "description": "Saved counts rows accepted for upsert in each run. It can exceed the number of distinct listings over repeated imports."
     },
     {
       "id": 2,
-      "title": "Recent import runs",
+      "title": "Runs by worker",
       "type": "table",
-      "gridPos": { "x": 0, "y": 7, "w": 24, "h": 13 },
-      "datasource": { "type": "mysql", "uid": "listings-mysql" },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
       "targets": [
         {
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT finished_at AS Finished, id AS Run, source AS Source, status AS Status, attempts AS Attempts, fetched AS Fetched, saved AS Saved, rejected AS Rejected, error_message AS Error FROM import_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC, id DESC LIMIT 50"
+          "rawSql": "SELECT worker AS Worker, COUNT(*) AS Runs, SUM(status = 'succeeded') AS Succeeded, SUM(status = 'failed') AS Failed, SUM(attempts - 1) AS Retries, ROUND(AVG(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at)) / 1e6, 1) AS `Avg last attempt (s)`, MAX(finished_at) AS `Last run` FROM import_runs WHERE $__timeFilter(finished_at) AND worker IS NOT NULL GROUP BY worker ORDER BY worker"
+        }
+      ],
+      "description": "One Celery worker serves each source queue. Duration covers the last attempt, without retry delays."
+    },
+    {
+      "id": 3,
+      "title": "Recent import runs",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT finished_at AS Finished, id AS Run, source AS Source, worker AS Worker, status AS Status, attempts AS Attempts, fetched AS Fetched, saved AS Saved, rejected AS Rejected, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)`, error_message AS Error FROM import_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC, id DESC LIMIT 50"
         }
       ]
     }

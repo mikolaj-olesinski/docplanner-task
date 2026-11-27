@@ -10,6 +10,12 @@ This is a six-hour real estate listings take-home exercise. The backend uses ASP
 - Before adding or upgrading a dependency, tool, or container image, check the official online documentation and upstream release or registry pages. Use the newest stable release compatible with the project and pin its version. Check the latest patch of the selected supported line when a runtime or service major version is constrained.
 - Write repository documentation and review notes in English. Record decisions that affect what the reviewer can run or what the data means.
 
+## Branches and pull requests
+
+- Do each change on its own branch and merge it into `main` through a pull request.
+- Merge pull requests with **squash and merge**, so each change lands on `main` as one commit.
+- Delete the branch after its pull request is merged, both on GitHub and locally.
+
 ## Verify and hand off
 
 Run the commands from the repository root. Apply `dotnet format Docplanner.Listings.slnx` if C# formatting needs correction.
