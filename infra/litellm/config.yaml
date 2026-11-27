@@ -1,0 +1,18 @@
+# LiteLLM proxy: one OpenAI-compatible endpoint for every AI feature in the project.
+# Application code asks for the alias "listings-llm"; the provider and model are set in .env,
+# so switching providers needs no code change.
+model_list:
+  - model_name: listings-llm
+    litellm_params:
+      model: os.environ/LITELLM_MODEL
+      api_key: os.environ/LITELLM_PROVIDER_API_KEY
+      temperature: 0
+
+litellm_settings:
+  # Keep prompts and completions out of the proxy logs; listing text is scraped content.
+  turn_off_message_logging: true
+  request_timeout: 60
+  num_retries: 2
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

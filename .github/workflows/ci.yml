@@ -67,6 +67,12 @@ jobs:
           address=$(docker compose --env-file .env.example port grafana 3000)
           GRAFANA_ADMIN_PASSWORD="$(sed -n 's/^GRAFANA_ADMIN_PASSWORD=//p' .env.example)" \
             python3 scripts/check-grafana.py "http://$address"
+      - name: Check LiteLLM proxy
+        shell: bash
+        run: |
+          address=$(docker compose --env-file .env.example port litellm 4000)
+          LITELLM_MASTER_KEY="$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env.example)" \
+            python3 scripts/check-litellm.py "http://$address"
       - name: Print container logs on failure
         if: failure()
         run: docker compose --env-file .env.example logs --no-color --tail 50
