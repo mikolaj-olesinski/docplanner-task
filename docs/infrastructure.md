@@ -1,0 +1,53 @@
+# Import infrastructure
+
+The Compose stack demonstrates queued ingestion with two synthetic sources. The Python worker owns ingestion. The ASP.NET Core project remains the web API and will read normalized listings in a later slice.
+
+```mermaid
+flowchart LR
+    Enqueue["Manual enqueue"] --> Jobs["RabbitMQ · listings.import"]
+    Jobs --> Worker["Python worker · Celery"]
+    Sources["Two synthetic sources"] --> Worker
+    Worker -->|"retry with a delay"| Jobs
+    Worker -->|"reject after last attempt"| Failed["RabbitMQ · listings.failed"]
+    Worker -->|"save listings and run result"| DB[("MySQL")]
+    DB -->|"read-only import run history"| Grafana["Grafana"]
+```
+
+## What happens to an import
+
+1. The enqueue command sends a persistent task for one source and prints its run ID. RabbitMQ confirms publication.
+2. One Celery worker container has two execution slots so one source can complete while the other waits for a retry. The worker validates the input and normalizes prices, titles, and source IDs.
+3. MySQL records the run and upserts listings in one transaction. The listing identity is `(source, external_id)`. A replay with the same run ID also leaves its existing result unchanged. Celery acknowledges a successful task after the transaction commits.
+4. A simulated outage gets up to two retries, with delays of two and four seconds handled by RabbitMQ. After the third failed attempt, the worker records the terminal result when MySQL is available and rejects the message to the dead-letter queue. RabbitMQ uses a single local node with durable data volumes.
+5. Grafana reads the `import_runs` table using a user that can only select from that table. It shows counts by source and recent runs, including the number of attempts and the last error. **Saved** counts rows accepted for upsert in each run. It can exceed the number of distinct listings over repeated imports.
+
+## Run locally
+
+```sh
+cp .env.example .env
+docker compose up --build --detach --wait
+docker compose exec -T worker python -m unittest -v test_sources test_integration
+```
+
+The integration test submits four jobs. It checks one successful import, one that recovers after a retry, repeated import without duplicate listings, and a terminal failure that reaches the dead-letter queue. It also creates usable data for the dashboard.
+
+- Open [Listing imports](http://127.0.0.1:3000/d/listings-imports) with user `admin` and `GRAFANA_ADMIN_PASSWORD` from `.env`.
+- Open [RabbitMQ Management](http://127.0.0.1:15672) with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`. Inspect `listings.import` and `listings.failed` under Queues and Streams.
+
+To dispatch the cases individually, run these commands. Each prints a task ID that you can find in Grafana.
+
+```sh
+docker compose exec -T worker python -m pipeline sample-a
+docker compose exec -T worker python -m pipeline sample-b --fail-attempts 1
+docker compose exec -T worker python -m pipeline sample-a --fail-attempts 3
+```
+
+Run `docker compose down` to stop the stack and retain local data. MySQL provisions the database and Grafana user when the volume is initialized. Keep the demo credentials local. Grafana and RabbitMQ Management bind to loopback, and MySQL and AMQP use the Compose network.
+
+## Scheduling and real sources
+
+The CLI is the current entry point. When the source adapters are ready, a single cron entry or one Celery Beat instance can submit one job per source. Batch size, retry classification, and cadence should come from the observed source behavior. Add live adapters after probing and verifying source reuse conditions.
+
+Grafana queries MySQL for durable run results. RabbitMQ Management covers queue state today. If the demo needs queue depth and throughput over time, add RabbitMQ's Prometheus exporter and the Prometheus data source to the same Grafana instance. [RabbitMQ monitoring guide](https://www.rabbitmq.com/docs/prometheus)
+
+The existing GitHub workflow builds and delivers the .NET API container. The Compose integration test is the verification entry point for the import infrastructure.
