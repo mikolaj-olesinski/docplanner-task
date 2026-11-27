@@ -16,7 +16,8 @@
 | [GH Development 7 developer prices, dane.gov.pl](https://api.dane.gov.pl/1.4/datasets/39940) | CC0 1.0 | 111 units in Warsaw | Derived (25.8–73.5 m²) | None | Recommended |
 | [Wrocław municipal BIP, XML export](https://bip.um.wroc.pl/artykuly/nieruchomosci-do-sprzedazy-najmu/xml) | BIP reuse terms with attribution requirements | 495 pages of 10, mostly past auctions; only a handful upcoming | Not in XML or HTML; only in PDFs that robots.txt disallows | Legal boilerplate | Rejected |
 | KOWR auction schedules, gov.pl (PDF) | gov.pl reuse terms | A few auctions per file | Present | None | Rejected: mostly agricultural land |
-| OLX, Otodom, Sprzedajemy, Okolica | Terms prohibit reuse of listings without written permission | — | — | — | Rejected |
+| [Otodom](https://www.otodom.pl/regulamin/) and OLX (both OLX Group) | Terms prohibit using listing content without written consent and aggregating it for third parties. robots.txt allows listing pages and blocks only `/api/`. | Many thousands | Present | Yes, written by the advertiser | Under discussion: named in the brief, richest data, but conflicts with the terms |
+| Sprzedajemy, Okolica | Terms prohibit reuse of listings without written permission | — | — | — | Rejected |
 
 The developer files come from the Polish housing price transparency law, which requires developers to publish offer prices daily on dane.gov.pl. Both files share the statutory field set but use different formats: ATAL publishes XLSX and GH Development 7 publishes semicolon-separated CSV.
 
