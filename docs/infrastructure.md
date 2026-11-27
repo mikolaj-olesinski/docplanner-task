@@ -18,10 +18,12 @@ flowchart LR
 1. The enqueue command sends a persistent task for one source and prints its run ID. RabbitMQ confirms publication.
 2. One Celery worker container has two execution slots so one source can complete while the other waits for a retry. The worker validates the input and normalizes prices, titles, and source IDs.
 3. MySQL records the run and upserts listings in one transaction. The listing identity is `(source, external_id)`. A replay with the same run ID also leaves its existing result unchanged. Celery acknowledges a successful task after the transaction commits.
-4. A simulated outage gets up to two retries, with delays of two and four seconds handled by RabbitMQ. After the third failed attempt, the worker records the terminal result when MySQL is available and rejects the message to the dead-letter queue. RabbitMQ uses a single local node with durable data volumes.
+4. A simulated source outage or a transient MySQL error gets up to two retries, with delays of two and four seconds handled by RabbitMQ. After the third failed attempt, the worker records the terminal result when MySQL is available and rejects the message to the dead-letter queue. RabbitMQ uses a single local node with durable data volumes.
 5. Grafana reads the `import_runs` table using a user that can only select from that table. It shows counts by source and recent runs, including the number of attempts and the last error. **Saved** counts rows accepted for upsert in each run. It can exceed the number of distinct listings over repeated imports.
 
 ## Run locally
+
+Use Docker Engine with the [Docker Compose plugin](https://docs.docker.com/compose/install/).
 
 ```sh
 cp .env.example .env
@@ -29,7 +31,7 @@ docker compose up --build --detach --wait
 docker compose exec -T worker python -m unittest -v test_sources test_integration
 ```
 
-The integration test submits four jobs. It checks one successful import, one that recovers after a retry, repeated import without duplicate listings, and a terminal failure that reaches the dead-letter queue. It also creates usable data for the dashboard.
+The integration tests submit five jobs. It checks one successful import, one that recovers after a retry, repeated import without duplicate listings, a terminal failure, and an unexpected task exception. Both failure cases reach the dead-letter queue. It also creates usable data for the dashboard.
 
 - Open [Listing imports](http://127.0.0.1:3000/d/listings-imports) with user `admin` and `GRAFANA_ADMIN_PASSWORD` from `.env`.
 - Open [RabbitMQ Management](http://127.0.0.1:15672) with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`. Inspect `listings.import` and `listings.failed` under Queues and Streams.
@@ -42,7 +44,7 @@ docker compose exec -T worker python -m pipeline sample-b --fail-attempts 1
 docker compose exec -T worker python -m pipeline sample-a --fail-attempts 3
 ```
 
-Run `docker compose down` to stop the stack and retain local data. MySQL provisions the database and Grafana user when the volume is initialized. Keep the demo credentials local. Grafana and RabbitMQ Management bind to loopback, and MySQL and AMQP use the Compose network.
+Run `docker compose down` to stop the stack and retain local data. MySQL provisions the tables and Grafana user when the volume is initialized. If first-time initialization is interrupted, stop the stack and use a new Compose project name to create a fresh demo volume. Keep the demo credentials local. Grafana and RabbitMQ Management bind to loopback, and MySQL and AMQP use the Compose network.
 
 ## Scheduling and real sources
 

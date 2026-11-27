@@ -13,6 +13,17 @@ from sources import SOURCES, read_source
 
 JOB_QUEUE = "listings.import"
 FAILED_QUEUE = "listings.failed"
+TRANSIENT_DB_ERRORS = {
+    errorcode.CR_CONNECTION_ERROR,
+    errorcode.CR_CONN_HOST_ERROR,
+    errorcode.CR_UNKNOWN_HOST,
+    errorcode.CR_SERVER_GONE_ERROR,
+    errorcode.CR_SERVER_LOST,
+    errorcode.CR_SERVER_LOST_EXTENDED,
+    errorcode.ER_SERVER_SHUTDOWN,
+    errorcode.ER_LOCK_DEADLOCK,
+    errorcode.ER_LOCK_WAIT_TIMEOUT,
+}
 jobs = Queue(
     JOB_QUEUE,
     Exchange("listings", type="topic"),
@@ -54,6 +65,7 @@ def database():
         database="listings",
         time_zone="+00:00",
         connection_timeout=5,
+        use_pure=True,
     )
 
 
@@ -73,9 +85,10 @@ def store_run(run_id, source, attempts, batch=None, error=None):
                 (run_id, source, status, attempts, fetched, saved, rejected, error),
             )
         except mysql.connector.IntegrityError as exc:
-            if exc.errno == errorcode.ER_DUP_ENTRY:
-                return
-            raise
+            if exc.errno != errorcode.ER_DUP_ENTRY:
+                raise
+            cursor.execute("SELECT status FROM import_runs WHERE id = %s", (run_id,))
+            return cursor.fetchone()[0]
 
         if saved:
             cursor.executemany(
@@ -87,28 +100,40 @@ def store_run(run_id, source, attempts, batch=None, error=None):
                 [(source, *listing) for listing in batch.listings],
             )
         connection.commit()
+    return status
 
 
 class SourceUnavailable(Exception):
     pass
 
 
-@app.task(name="listings.import_source", bind=True, acks_late=True, reject_on_worker_lost=True, max_retries=2)
+@app.task(
+    name="listings.import_source",
+    bind=True,
+    acks_late=True,
+    acks_on_failure=False,
+    reject_on_worker_lost=True,
+    max_retries=2,
+)
 def import_source(self, source, fail_attempts=0):
     attempt = self.request.retries + 1
     try:
         if attempt <= fail_attempts:
             raise SourceUnavailable("Simulated source outage")
         store_run(self.request.id, source, attempt, batch=read_source(source))
-    except (SourceUnavailable, mysql.connector.OperationalError) as exc:
-        if self.request.retries < self.max_retries:
+    except (SourceUnavailable, mysql.connector.Error) as exc:
+        retryable = isinstance(exc, (SourceUnavailable, mysql.connector.OperationalError))
+        if isinstance(exc, mysql.connector.Error):
+            retryable = retryable or exc.errno in TRANSIENT_DB_ERRORS
+        if retryable and self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=2 * attempt) from exc
         try:
-            store_run(self.request.id, source, attempt, error=str(exc)[:255])
+            status = store_run(self.request.id, source, attempt, error=str(exc)[:255])
         except mysql.connector.Error:
             logging.getLogger(__name__).exception("Could not record terminal import failure")
-        raise Reject(str(exc), requeue=False) from exc
-    except (KeyError, mysql.connector.Error) as exc:
+        else:
+            if status == "succeeded":
+                return
         raise Reject(str(exc), requeue=False) from exc
 
 

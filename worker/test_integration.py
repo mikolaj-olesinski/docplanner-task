@@ -39,7 +39,7 @@ class ImportPipelineTests(unittest.TestCase):
         first = enqueue("sample-a")
         recovered = enqueue("sample-b", fail_attempts=1)
         self.assertEqual(result(first), ("succeeded", 1, 3, 2, 1))
-        store_run(first, "sample-a", 3, error="Duplicate delivery")
+        self.assertEqual(store_run(first, "sample-a", 3, error="Duplicate delivery"), "succeeded")
         self.assertEqual(result(first), ("succeeded", 1, 3, 2, 1))
         self.assertEqual(result(recovered), ("succeeded", 2, 2, 2, 0))
 
@@ -53,4 +53,9 @@ class ImportPipelineTests(unittest.TestCase):
         before = failed_queue_size()
         failed = enqueue("sample-a", fail_attempts=3)
         self.assertEqual(result(failed), ("failed", 3, 0, 0, 0))
+        self.assertEqual(wait_for(failed_queue_size, lambda size: size > before), before + 1)
+
+    def test_unexpected_task_exception_reaches_dead_letter_queue(self):
+        before = failed_queue_size()
+        enqueue("unregistered")
         self.assertEqual(wait_for(failed_queue_size, lambda size: size > before), before + 1)
