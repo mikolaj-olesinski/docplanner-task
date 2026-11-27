@@ -17,7 +17,8 @@ def search_slugs(pages):
     for page in range(1, pages + 1):
         data = next_data(get(SEARCH_URL.format(page=page)))
         items = data["props"]["pageProps"]["data"]["searchAds"]["items"]
-        slugs.extend(item["slug"] for item in items if item.get("slug"))
+        # Developer projects ("INVESTMENT") group many units without one price or area.
+        slugs.extend(item["slug"] for item in items if item.get("slug") and item.get("estate") == "FLAT")
     return list(dict.fromkeys(slugs))
 
 

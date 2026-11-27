@@ -2,7 +2,7 @@
 
 A starter repository for the real estate listings exercise. The prototype will import roughly 100 real marketplace offers, normalize and store them in MySQL, and make them searchable through a web UI.
 
-The current foundation includes an ASP.NET Core API with a liveness endpoint, project skills for Codex and Claude Code, and a GitHub Actions workflow.
+The import pipeline is in place: two Celery workers fetch about 50 Kraków flats each from Otodom and OLX through RabbitMQ, normalize them, and store them in MySQL, with Grafana dashboards for imports, data quality, and queues. The ASP.NET Core API currently exposes a liveness endpoint. The repository also includes project skills for Codex and Claude Code and a GitHub Actions workflow.
 
 ## Run locally
 
@@ -16,7 +16,15 @@ Open [the health endpoint](http://localhost:5080/health) or run `curl --fail htt
 
 ## Import infrastructure
 
-The local Compose stack runs Python and Celery with RabbitMQ, MySQL, and Grafana. See [the infrastructure guide](docs/infrastructure.md) for the architecture, runnable scenarios, and Grafana dashboard.
+The local Compose stack runs one Celery worker per source with RabbitMQ, MySQL, Prometheus, and Grafana.
+
+```sh
+cp .env.example .env
+docker compose up --build --detach --wait
+scripts/import.sh   # import both sources by hand, about 2 minutes
+```
+
+See [the infrastructure guide](docs/infrastructure.md) for the architecture, data model, tests, and dashboards, and [data sources](docs/data-sources.md) for why Otodom and OLX were chosen and how their data is used.
 
 ## Repository
 

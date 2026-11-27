@@ -1,0 +1,235 @@
+{
+  "uid": "listings-data",
+  "title": "Listings data",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Listings",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS Listings FROM listings"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Cross-listed pairs",
+      "type": "stat",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS Pairs FROM listings o JOIN listings x ON o.cross_listing_ref = CONCAT(x.source, ':', x.external_id)"
+        }
+      ],
+      "description": "Otodom offers that name an OLX offer that is also stored. These are duplicate candidates.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Kraków, 40-80 m²",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS Listings FROM listings WHERE city = 'Kraków' AND area_m2 BETWEEN 40 AND 80"
+        }
+      ],
+      "description": "Scenario A from the brief.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Table size",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT table_name AS `Table`, table_rows AS `Rows (estimate)`, ROUND((data_length + index_length) / 1024) AS `Size (KiB)`, ROUND(index_length / 1024) AS `Indexes (KiB)` FROM information_schema.tables WHERE table_schema = 'listings' ORDER BY table_name"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Listings and field coverage by source",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT source AS Source, COUNT(*) AS Listings, SUM(price_pln IS NULL) AS `No price`, SUM(area_m2 IS NULL) AS `No area`, SUM(rooms IS NULL) AS `No rooms`, SUM(floor IS NULL) AS `No floor`, SUM(district IS NULL) AS `No district`, SUM(description IS NULL) AS `No description`, SUM(market = 'primary') AS `Primary market`, SUM(advertiser_type = 'private') AS `Private sellers`, MAX(updated_at) AS `Last update` FROM listings GROUP BY source ORDER BY source"
+        }
+      ],
+      "description": "Missing values are stored as NULL, never as zero."
+    },
+    {
+      "id": 6,
+      "title": "Average price per m² by district (15 largest)",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(district, 'Unknown') AS District, ROUND(AVG(price_per_m2_pln)) AS `Avg PLN/m²` FROM listings WHERE price_per_m2_pln IS NOT NULL GROUP BY COALESCE(district, 'Unknown') ORDER BY COUNT(*) DESC LIMIT 15"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xTickLabelRotation": 0
+      }
+    },
+    {
+      "id": 7,
+      "title": "Listings by area band",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT CASE WHEN area_m2 IS NULL THEN 'unknown' WHEN area_m2 < 30 THEN '< 30 m²' WHEN area_m2 < 40 THEN '30-40 m²' WHEN area_m2 < 60 THEN '40-60 m²' WHEN area_m2 < 80 THEN '60-80 m²' ELSE '80+ m²' END AS Band, SUM(source = 'otodom') AS Otodom, SUM(source = 'olx') AS OLX FROM listings GROUP BY Band ORDER BY FIELD(Band, '< 30 m²', '30-40 m²', '40-60 m²', '60-80 m²', '80+ m²', 'unknown')"
+        }
+      ]
+    }
+  ]
+}
