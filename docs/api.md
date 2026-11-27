@@ -54,4 +54,4 @@ Search uses MySQL's ngram full-text index in boolean mode: each word becomes a r
 ## Not covered yet
 
 - The API uses the importer's MySQL account. A read-only account for the API is a sensible follow-up.
-- The API is not a Compose service yet.
+- The API is not a Compose service yet. The frontend service reaches it on the host through `API_UPSTREAM`.
