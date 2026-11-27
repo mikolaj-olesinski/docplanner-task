@@ -33,7 +33,9 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(new long[] { 5L, 2, 1, 4, 6, 3 }, page.Items.Select(item => item.Id));
         Assert.Equal(6, page.TotalItems);
         Assert.Equal(1, page.TotalPages);
-        Assert.Null(page.Items[0].MainPhoto);
+        Assert.Null(page.Items.Single(item => item.Id == 5).MainPhoto);
+        Assert.Equal(new Photo("/api/photos/otodom/a1/0.jpg", "https://cdn.example.test/a1-0.jpg"), page.Items.Single(item => item.Id == 1).MainPhoto);
+        Assert.Equal(new Photo("https://cdn.example.test/a2-0.jpg", "https://cdn.example.test/a2-0.jpg"), page.Items.Single(item => item.Id == 2).MainPhoto);
     }
 
     [Fact]
@@ -102,8 +104,30 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal("otodom", root.GetProperty("source").GetString());
         Assert.Equal("https://example.test/a1", root.GetProperty("sourceUrl").GetString());
         Assert.Equal(DateTimeOffset.Parse("2026-11-20T08:00:00Z"), root.GetProperty("publishedAt").GetDateTimeOffset());
+        Assert.Equal("/api/photos/otodom/a1/0.jpg", root.GetProperty("mainPhoto").GetProperty("url").GetString());
+        var photos = root.GetProperty("photos").EnumerateArray().ToArray();
+        Assert.Equal(2, photos.Length);
+        Assert.Equal("https://cdn.example.test/a1-1.jpg", photos[1].GetProperty("url").GetString());
+        Assert.Equal("https://cdn.example.test/a1-1.jpg", photos[1].GetProperty("sourceUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Offer_without_photos_has_null_main_photo_and_no_photos()
+    {
+        var root = (await api.Client.GetFromJsonAsync<JsonElement>("/api/listings/5", Json));
         Assert.Equal(JsonValueKind.Null, root.GetProperty("mainPhoto").ValueKind);
         Assert.Equal(0, root.GetProperty("photos").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Stored_photo_files_are_served_and_other_paths_are_not()
+    {
+        var photo = await api.Client.GetAsync("/api/photos/otodom/a1/0.jpg");
+        Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+        Assert.Equal("image/jpeg", photo.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await photo.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Client.GetAsync("/api/photos/otodom/a1/9.jpg")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Client.GetAsync("/api/photos/../../etc/passwd")).StatusCode);
     }
 
     [Fact]

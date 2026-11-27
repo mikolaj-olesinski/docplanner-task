@@ -43,7 +43,7 @@ public enum ListingSort
 }
 
 /// <summary>A photo of an offer. A photo always has a <c>url</c> the browser can load directly.</summary>
-/// <param name="Url">Address to display: the locally stored copy when there is one, otherwise the portal CDN address.</param>
+/// <param name="Url">Address to display: the locally stored copy when there is one (a path on this API, e.g. <c>/api/photos/otodom/123/0.jpg</c>), otherwise the portal CDN address.</param>
 /// <param name="SourceUrl">Original portal CDN address.</param>
 public sealed record Photo(string Url, string SourceUrl);
 

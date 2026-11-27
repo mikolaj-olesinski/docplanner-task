@@ -799,7 +799,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Address to display: the locally stored copy when there is one, otherwise the portal CDN address."
+            "description": "Address to display: the locally stored copy when there is one (a path on this API, e.g. \u0060/api/photos/otodom/123/0.jpg\u0060), otherwise the portal CDN address."
           },
           "sourceUrl": {
             "type": "string",
