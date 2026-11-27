@@ -88,6 +88,26 @@ Worker metrics come from RabbitMQ and `import_runs` rather than from Celery even
 
 Run `docker compose down` to stop the stack and keep local data, or `docker compose down --volumes` to start from an empty database. MySQL creates the tables and the Grafana user only when its volume is first initialized, so schema changes need a fresh volume. Grafana, Prometheus, and RabbitMQ Management bind to loopback, and MySQL and AMQP stay on the Compose network.
 
+## AI gateway (LiteLLM)
+
+The `litellm` service runs the [LiteLLM proxy](https://docs.litellm.ai/docs/simple_proxy), an OpenAI-compatible endpoint at `http://127.0.0.1:4000` (or `LITELLM_PORT`). Application code calls one model alias, `listings-llm`, defined in `infra/litellm/config.yaml`. The provider and model come from `.env`, so switching between Anthropic, OpenAI, or a local model needs no code change.
+
+| Setting in `.env` | Meaning |
+| --- | --- |
+| `LITELLM_MODEL` | Any LiteLLM model string, e.g. `anthropic/claude-haiku-5-5` (default) or `openai/gpt-5-mini` |
+| `LITELLM_PROVIDER_API_KEY` | The provider's API key. Leave empty to run the stack without AI. |
+| `LITELLM_MASTER_KEY` | The bearer token clients send to the proxy |
+
+The proxy starts without a provider key, so the rest of the stack and CI never depend on a paid API. Calls to the model fail until the key is set. Check the proxy, and with a key the model, like this:
+
+```sh
+export LITELLM_MASTER_KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env)
+python3 scripts/check-litellm.py http://127.0.0.1:4000
+python3 scripts/check-litellm.py http://127.0.0.1:4000 --completion
+```
+
+Message logging is turned off in the proxy because prompts will contain scraped listing text. No AI feature uses the gateway yet. The next slices are turning a vague search query into filters (scenario B) and extracting facts from descriptions.
+
 ## Scheduling
 
 The CLI is the entry point today. A single cron entry or one Celery Beat instance could submit one job per source. Cadence should follow how often offers change and the operator's terms.
