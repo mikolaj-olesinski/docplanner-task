@@ -1,6 +1,9 @@
 services:
   mysql:
     image: mysql:8.4.13.1
+    # Without this the ngram index silently drops every two-letter token containing "a" or "i"
+    # (InnoDB's default English stopwords), so most Polish words would not be searchable.
+    command: ["--innodb-ft-enable-stopword=OFF"]
     environment:
       MYSQL_DATABASE: listings
       MYSQL_USER: listings_worker

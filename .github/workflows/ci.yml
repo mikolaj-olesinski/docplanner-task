@@ -29,6 +29,8 @@ jobs:
         run: dotnet format Docplanner.Listings.slnx --verify-no-changes --no-restore
       - name: Build
         run: dotnet build Docplanner.Listings.slnx --configuration Release --no-restore
+      - name: Test API against MySQL
+        run: dotnet test --solution Docplanner.Listings.slnx --configuration Release --no-build
       - name: Publish API
         run: dotnet publish src/Docplanner.Listings.Api/Docplanner.Listings.Api.csproj --configuration Release --no-build --output "$RUNNER_TEMP/api"
       - name: Smoke test published API
