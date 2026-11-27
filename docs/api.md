@@ -45,7 +45,7 @@ The response is `{ items, page, pageSize, totalItems, totalPages }`. Invalid val
 - JSON properties are camelCase and enums are camelCase strings. Missing values are `null`, never `0` or an empty string.
 - Prices are PLN numbers, areas are m², times are ISO 8601 in UTC.
 - An offer is identified by its numeric `id`. `sourceUrl` links to the original portal offer; `source` says which portal.
-- Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`; once photos are stored locally it will point at the local copy and fall back to the portal CDN address, so the frontend needs no change. Until the photo import is on `main`, `mainPhoto` is `null` and `photos` is empty.
+- Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`: for a stored file it is a path on this API (`/api/photos/otodom/123/0.jpg`, so prefix the API address), otherwise the portal CDN address, which is also `sourceUrl`. The files come from `Photos:Directory` (environment `Photos__Directory`, default `/data/photos`, the importer's `photos-data` volume); without that directory the API still starts, but stored photos answer 404.
 
 ## Search notes
 
@@ -54,4 +54,4 @@ Search uses MySQL's ngram full-text index in boolean mode: each word becomes a r
 ## Not covered yet
 
 - The API uses the importer's MySQL account. A read-only account for the API is a sensible follow-up.
-- The API is not a Compose service yet.
+- The API is not a Compose service yet. When it becomes one, mount `photos-data` read-only at `/data/photos`.

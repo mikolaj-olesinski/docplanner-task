@@ -20,5 +20,11 @@ internal static class SeedData
             (4, 'otodom', 'a4', 'https://example.test/a4', 'Apartament z widokiem', 'Wysoki standard, garaż.', 'Warszawa', 'Mokotów', 52.19, 21.0, 1200000, 15000, 80, 4, 7, 'primary', 'business', '2026-11-19 08:00:00', '{}', '00000000-0000-0000-0000-000000000001'),
             (5, 'otodom', 'a5', 'https://example.test/a5', 'Nowe mieszkanie od dewelopera', 'Balkon i komórka lokatorska.', 'Kraków', 'Krowodrza', 50.08, 19.91, 700000, 14000, 50, 2, 2, 'primary', 'business', '2026-11-22 08:00:00', '{}', '00000000-0000-0000-0000-000000000001'),
             (6, 'otodom', 'a6', 'https://example.test/a6', 'Mieszkanie w kamienicy', 'Centrum, balkon od podwórka.', 'Kraków', 'Stare Miasto', 50.06, 19.94, 900000, 18000, 50, 2, 2, 'secondary', 'private', '2026-11-18 08:00:00', '{}', '00000000-0000-0000-0000-000000000001');
+
+        -- Offer 1: two photos, the main one stored locally. Offer 2: one photo that failed to download.
+        INSERT INTO listing_photos (listing_id, position, source_url, local_path, size_bytes) VALUES
+            (1, 0, 'https://cdn.example.test/a1-0.jpg', 'otodom/a1/0.jpg', 4),
+            (1, 1, 'https://cdn.example.test/a1-1.jpg', NULL, NULL),
+            (2, 0, 'https://cdn.example.test/a2-0.jpg', NULL, NULL);
         """;
 }

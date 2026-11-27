@@ -28,6 +28,8 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+app.UsePhotoFiles();
+
 app.MapHealthChecks("/health");
 app.MapOpenApi();
 app.MapListings();
