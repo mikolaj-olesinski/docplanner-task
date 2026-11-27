@@ -22,6 +22,7 @@ The local Compose stack runs Python and Celery with RabbitMQ, MySQL, and Grafana
 
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.
 - [AGENTS.md](AGENTS.md) lists the local verification commands and shared workflow.
+- [docs/data-sources.md](docs/data-sources.md) compares the candidate data sources and the reasoning behind the choice.
 - [docs/skills.md](docs/skills.md) records the installed agent skills and upstream versions.
 - [GitHub Actions](.github/workflows/ci.yml) checks C# formatting, builds a Release version, and smoke tests `/health` on pull requests and pushes to `main`.
 - [deploy/Dockerfile](deploy/Dockerfile) packages the published API as a non-root ASP.NET Core container.
