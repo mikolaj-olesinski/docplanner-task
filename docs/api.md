@@ -1,0 +1,57 @@
+# Listings API
+
+The API reads the offers that the import pipeline stored in MySQL. The contract is the OpenAPI document in [`openapi.json`](openapi.json), also served at `/openapi/v1.json`. A test fails when the running API and that file differ, so a contract change is always a reviewed change.
+
+## Run it
+
+Set the connection string and start the API. The Compose MySQL service does not publish a port, so point the string at a MySQL you can reach.
+
+```sh
+ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;Password=...;Database=listings" \
+  dotnet run --project src/Docplanner.Listings.Api -- --urls http://localhost:5080
+```
+
+[`listings.http`](../src/Docplanner.Listings.Api/listings.http) has a request for every endpoint. `/health` answers without a database.
+
+## Endpoints
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/listings` | One page of offers: full-text search, filters, sorting, paging |
+| `GET /api/listings/{id}` | One offer with description and photos; `404` problem details when it does not exist |
+| `GET /api/listings/filters` | Cities, districts and price, area and room ranges for the filter form |
+
+### Query parameters of `GET /api/listings`
+
+All are optional.
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Words to find in title or description. Every word must appear. Case and accents are ignored (`garaz` finds `garaż`). A word matches as a part of a longer word (`mieszkani` finds `mieszkanie`). Words need two or more letters or digits. |
+| `city`, `district` | Exact name; case and accents ignored |
+| `minPrice`, `maxPrice` | Price in PLN, inclusive |
+| `minArea`, `maxArea` | Area in m², inclusive |
+| `minRooms`, `maxRooms` | Number of rooms, inclusive |
+| `market` | `primary` or `secondary` |
+| `sort` | `relevance` (default with `q`), `newest` (default without `q`), `priceAsc`, `priceDesc`, `pricePerM2Asc`, `areaDesc` |
+| `page`, `pageSize` | Page from 1; 1 to 100 offers per page, default 20 |
+
+A filter excludes offers whose value is unknown: `minPrice=1` hides offers without a price. When sorting by price, price per m² or area, offers without that value come last. Ties are ordered by id, so pages never overlap.
+
+The response is `{ items, page, pageSize, totalItems, totalPages }`. Invalid values (`minPrice` above `maxPrice`, `pageSize=500`, an unknown `sort`, `q` without a usable word) return `400` with problem details naming the parameter.
+
+## Contract rules for the frontend
+
+- JSON properties are camelCase and enums are camelCase strings. Missing values are `null`, never `0` or an empty string.
+- Prices are PLN numbers, areas are m², times are ISO 8601 in UTC.
+- An offer is identified by its numeric `id`. `sourceUrl` links to the original portal offer; `source` says which portal.
+- Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`; once photos are stored locally it will point at the local copy and fall back to the portal CDN address, so the frontend needs no change. Until the photo import is on `main`, `mainPhoto` is `null` and `photos` is empty.
+
+## Search notes
+
+Search uses MySQL's ngram full-text index in boolean mode: each word becomes a required phrase, so every word must be present. The ngram parser has no stemmer; matching a word as a fragment is how Polish inflection (`mieszkanie`, `mieszkania`, `mieszkań`) is covered. The cost is that very short fragments match more than expected. The index depends on `innodb-ft-enable-stopword=OFF`; see the [infrastructure guide](infrastructure.md#data-model).
+
+## Not covered yet
+
+- The API uses the importer's MySQL account. A read-only account for the API is a sensible follow-up.
+- The API is not a Compose service yet.
