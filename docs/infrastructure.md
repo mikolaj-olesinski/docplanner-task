@@ -31,7 +31,7 @@ docker compose up --build --detach --wait
 docker compose exec -T worker python -m unittest -v test_sources test_integration
 ```
 
-The integration tests submit five jobs. It checks one successful import, one that recovers after a retry, repeated import without duplicate listings, a terminal failure, and an unexpected task exception. Both failure cases reach the dead-letter queue. It also creates usable data for the dashboard.
+The integration tests submit five jobs and cover a successful import, recovery after a retry, repeated import without duplicate listings, a terminal failure, and an unexpected task exception. Both failure cases reach the dead-letter queue. The jobs also create data for the dashboard.
 
 - Open [Listing imports](http://127.0.0.1:3000/d/listings-imports) with user `admin` and `GRAFANA_ADMIN_PASSWORD` from `.env`.
 - Open [RabbitMQ Management](http://127.0.0.1:15672) with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`. Inspect `listings.import` and `listings.failed` under Queues and Streams.
@@ -52,4 +52,4 @@ The CLI is the current entry point. When the source adapters are ready, a single
 
 Grafana queries MySQL for durable run results. RabbitMQ Management covers queue state today. If the demo needs queue depth and throughput over time, add RabbitMQ's Prometheus exporter and the Prometheus data source to the same Grafana instance. [RabbitMQ monitoring guide](https://www.rabbitmq.com/docs/prometheus)
 
-The existing GitHub workflow builds and delivers the .NET API container. The Compose integration test is the verification entry point for the import infrastructure.
+GitHub Actions runs the Compose integration tests and queries both Grafana panels on pull requests and pushes to `main`. The .NET verification job runs in parallel. The API container is published on `main` after both verification jobs pass.
