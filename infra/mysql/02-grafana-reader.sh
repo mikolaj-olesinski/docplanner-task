@@ -7,4 +7,5 @@ MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --user=root --database=listings <<SQL
 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';
 CREATE USER 'grafana_reader'@'%' IDENTIFIED BY '$reader_password';
 GRANT SELECT ON listings.import_runs TO 'grafana_reader'@'%';
+GRANT SELECT ON listings.listings TO 'grafana_reader'@'%';
 SQL

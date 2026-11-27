@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  # RabbitMQ's built-in Prometheus plugin, aggregated over the node.
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+  # The detailed endpoint adds a series per queue: depth, consumers, and delivery counters.
+  - job_name: rabbitmq-queues
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics, queue_consumer_count, queue_delivery_metrics]
+    static_configs:
+      - targets: ["rabbitmq:15692"]
