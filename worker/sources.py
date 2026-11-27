@@ -22,7 +22,7 @@ class Source:
 
 
 SOURCES = {
-    "otodom": Source("otodom", "listings.import.otodom", search_pages=2, sample_size=50),
+    "otodom": Source("otodom", "listings.import.otodom", search_pages=3, sample_size=50),
     "olx": Source("olx", "listings.import.olx", search_pages=2, sample_size=50),
 }
 

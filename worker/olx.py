@@ -4,7 +4,7 @@ Each search page embeds about 50 complete offers, including the description, in 
 __PRERENDERED_STATE__ JSON, so no detail pages are needed.
 """
 
-from listing import Listing, clean_text, decimal, floor, market, rooms, timestamp
+from listing import Listing, clean_text, decimal, floor, market, photo_urls, rooms, timestamp
 from web import get, prerendered_state
 
 SEARCH_URL = "https://www.olx.pl/nieruchomosci/mieszkania/sprzedaz/krakow/?page={page}"
@@ -49,6 +49,7 @@ def parse_offer(ad):
         market=market(params.get("market")),
         advertiser_type="business" if ad.get("isBusiness") else "private",
         published_at=timestamp(ad.get("createdTime")),
+        photo_urls=photo_urls(ad.get("photos") or []),
         source_fields={
             "params": ad.get("params", []),
             "location": location,

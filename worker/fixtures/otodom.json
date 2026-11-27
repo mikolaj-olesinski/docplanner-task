@@ -11,19 +11,56 @@
     "source": "urn:site:otodompl",
     "externalId": null,
     "characteristics": [
-      {"key": "price", "value": "569000"},
-      {"key": "price_per_m", "value": "11380"},
-      {"key": "m", "value": "50"},
-      {"key": "rooms_num", "value": "2"},
-      {"key": "floor_no", "value": "floor_2"}
+      {
+        "key": "price",
+        "value": "569000"
+      },
+      {
+        "key": "price_per_m",
+        "value": "11380"
+      },
+      {
+        "key": "m",
+        "value": "50"
+      },
+      {
+        "key": "rooms_num",
+        "value": "2"
+      },
+      {
+        "key": "floor_no",
+        "value": "floor_2"
+      }
     ],
     "location": {
-      "coordinates": {"latitude": 50.06143, "longitude": 19.93658},
-      "reverseGeocoding": {"locations": [
-        {"locationLevel": "city_or_village", "name": "Kraków"},
-        {"locationLevel": "district", "name": "Stare Miasto"}
-      ]}
-    }
+      "coordinates": {
+        "latitude": 50.06143,
+        "longitude": 19.93658
+      },
+      "reverseGeocoding": {
+        "locations": [
+          {
+            "locationLevel": "city_or_village",
+            "name": "Kraków"
+          },
+          {
+            "locationLevel": "district",
+            "name": "Stare Miasto"
+          }
+        ]
+      }
+    },
+    "images": [
+      {
+        "url": "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-1/image"
+      },
+      {
+        "url": "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-2/image;s=184x138"
+      },
+      {
+        "url": "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-1/image"
+      }
+    ]
   },
   {
     "id": 9000002,
@@ -36,11 +73,29 @@
     "source": "urn:site:olxpl",
     "externalId": "8000002",
     "characteristics": [
-      {"key": "m", "value": "64.5"},
-      {"key": "rooms_num", "value": "more"},
-      {"key": "floor_no", "value": "ground_floor"}
+      {
+        "key": "m",
+        "value": "64.5"
+      },
+      {
+        "key": "rooms_num",
+        "value": "more"
+      },
+      {
+        "key": "floor_no",
+        "value": "ground_floor"
+      }
     ],
-    "location": {"reverseGeocoding": {"locations": [{"locationLevel": "city_or_village", "name": "Kraków"}]}}
+    "location": {
+      "reverseGeocoding": {
+        "locations": [
+          {
+            "locationLevel": "city_or_village",
+            "name": "Kraków"
+          }
+        ]
+      }
+    }
   },
   {
     "id": null,

@@ -33,11 +33,11 @@
 
 The Otodom and OLX terms do not permit reuse of listing content without the operator's written consent. The prototype therefore treats the data as a private, local sample for an interview exercise:
 
-- The importer requests only pages that robots.txt allows, one request at a time per source, with a 1.5-second pause between requests. One import reads at most 2 search pages and 50 offers per source.
+- The importer requests only pages that robots.txt allows, one request at a time per source, with a 1.5-second pause between requests. One import reads at most 3 search pages and 50 offers per source, plus up to 10 photos per offer from the CDN with a 0.25-second pause.
 - Imported offers stay in the local MySQL volume. They are not committed to Git and the prototype is not published. Tests and CI use small synthetic fixtures in the same JSON shape.
-- Contact details, seller names, and photos are not stored. Each listing links back to the original offer.
+- Contact details and seller names are not stored. Photos are downloaded to a local Docker volume for the private demo and are excluded from Git like the rest of the data. Each listing links back to the original offer.
 - A production version would need an agreement or a partner feed from the operator. The dane.gov.pl developer files remain a drop-in fallback with an open licence.
 
 ## Sampling
 
-Each source draws its sample from the first two search pages for flats for sale in Kraków, using a fixed seed (`SAMPLE_SEED` in `worker/sources.py`), so repeated imports pick the same offers while the search results stay the same. Otodom developer projects (`INVESTMENT` entries) are skipped because they group many units without a single price or area.
+Each source draws its sample from the first search pages for flats for sale in Kraków (three on Otodom, two on OLX), using a fixed seed (`SAMPLE_SEED` in `worker/sources.py`), so repeated imports pick the same offers while the search results stay the same. Otodom developer projects (`INVESTMENT` entries) are skipped because they group many units without a single price or area.

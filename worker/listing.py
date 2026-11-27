@@ -10,6 +10,10 @@ TAG = re.compile(r"<[^>]+>")
 LINE_BREAK = re.compile(r"<br\s*/?>|</p>", re.IGNORECASE)
 BLANK_LINES = re.compile(r"\n\s*\n+")
 SPACES = re.compile(r"[ \t ]+")
+MAX_PHOTOS = 10
+# Both portals serve photos from OLX Group's CDN, which resizes on request with ";s=WxH".
+PHOTO_SIZE = ";s=1280x1024"
+CDN_SIZE = re.compile(r";s=\d+x\d+$")
 ROOM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 
@@ -34,6 +38,8 @@ class Listing:
     advertiser_type: str | None = None
     cross_listing_ref: str | None = None
     published_at: datetime | None = None
+    # Photo URLs on the portal's CDN, in the portal's order. The first one is the main photo.
+    photo_urls: list[str] = field(default_factory=list)
     source_fields: dict = field(default_factory=dict)
 
 
@@ -100,3 +106,14 @@ def timestamp(value):
         return None
     # MySQL DATETIME has no zone, so store UTC.
     return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+def photo_urls(urls):
+    """Request one consistent size from the CDN, drop duplicates, and keep the first MAX_PHOTOS."""
+    result = []
+    for url in urls:
+        if isinstance(url, str) and url.startswith("https://"):
+            sized = CDN_SIZE.sub("", url) + PHOTO_SIZE
+            if sized not in result:
+                result.append(sized)
+    return result[:MAX_PHOTOS]
