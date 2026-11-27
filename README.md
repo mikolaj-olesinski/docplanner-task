@@ -16,7 +16,7 @@ Open [the health endpoint](http://localhost:5080/health) or run `curl --fail htt
 
 ## Import infrastructure
 
-The local Compose stack runs one Celery worker per source with RabbitMQ, MySQL, Prometheus, and Grafana.
+The local Compose stack runs one Celery worker per source with RabbitMQ, MySQL, Prometheus, Grafana, and a LiteLLM proxy for AI features.
 
 ```sh
 cp .env.example .env

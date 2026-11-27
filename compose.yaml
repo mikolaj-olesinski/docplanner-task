@@ -83,6 +83,26 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # OpenAI-compatible gateway for AI features. The model alias "listings-llm" is defined
+  # in infra/litellm/config.yaml; the provider and key come from .env.
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.111.0
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Copy .env.example to .env}
+      LITELLM_MODEL: ${LITELLM_MODEL:?Copy .env.example to .env}
+      LITELLM_PROVIDER_API_KEY: ${LITELLM_PROVIDER_API_KEY:-}
+    ports:
+      - "127.0.0.1:${LITELLM_PORT:-4000}:4000"
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
   grafana:
     image: grafana/grafana:13.3.2
     environment:
