@@ -49,9 +49,34 @@ jobs:
           path: ${{ runner.temp }}/api
           if-no-files-found: error
 
+  import-integration:
+    name: Import integration and Grafana
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start import infrastructure
+        run: docker compose --env-file .env.example up --build --detach --wait --wait-timeout 120
+      - name: Test worker and queues
+        run: docker compose --env-file .env.example exec -T worker python -m unittest -v test_sources test_integration
+      - name: Check Grafana dashboard
+        shell: bash
+        run: |
+          address=$(docker compose --env-file .env.example port grafana 3000)
+          GRAFANA_ADMIN_PASSWORD="$(sed -n 's/^GRAFANA_ADMIN_PASSWORD=//p' .env.example)" \
+            python3 scripts/check-grafana.py "http://$address"
+      - name: Print container logs on failure
+        if: failure()
+        run: docker compose --env-file .env.example logs --no-color --tail 50
+      - name: Remove test infrastructure
+        if: always()
+        run: docker compose --env-file .env.example down --volumes
+
   deliver:
     name: Package and publish container
-    needs: verify
+    needs: [verify, import-integration]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

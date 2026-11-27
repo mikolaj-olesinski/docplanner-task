@@ -1,0 +1,40 @@
+{
+  "uid": "listings-imports",
+  "title": "Listing imports",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "refresh": "10s",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Import totals by source",
+      "type": "table",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 7 },
+      "datasource": { "type": "mysql", "uid": "listings-mysql" },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT source AS Source, SUM(fetched) AS Fetched, SUM(saved) AS Saved, SUM(rejected) AS Rejected, SUM(status = 'succeeded') AS Succeeded, SUM(status = 'failed') AS Failed FROM import_runs WHERE $__timeFilter(finished_at) GROUP BY source ORDER BY source"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Recent import runs",
+      "type": "table",
+      "gridPos": { "x": 0, "y": 7, "w": 24, "h": 13 },
+      "datasource": { "type": "mysql", "uid": "listings-mysql" },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT finished_at AS Finished, id AS Run, source AS Source, status AS Status, attempts AS Attempts, fetched AS Fetched, saved AS Saved, rejected AS Rejected, error_message AS Error FROM import_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC, id DESC LIMIT 50"
+        }
+      ]
+    }
+  ]
+}
