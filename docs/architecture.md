@@ -15,6 +15,10 @@ flowchart LR
     WE["worker-enrich"] -->|"chain"| LLM["LiteLLM proxy"]
     WE -->|"facts, Markdown"| DB
     MQ --> WE
+    UI -->|"/api/chat · SSE"| Chat["chat · LangGraph"]
+    Chat -->|"tools"| MCP["listings-mcp"]
+    MCP -->|"/api"| API
+    Chat --> LLM
     DB --> Grafana
     MQ --> Prom["Prometheus"] --> Grafana
 ```
@@ -32,6 +36,7 @@ flowchart LR
 | Frontend | `frontend/` | List and detail pages. See the [frontend guide](frontend.md) |
 | Grafana and Prometheus | `infra/` | Dashboards for imports, data quality, and queues. See [dashboards](infrastructure.md#dashboards) |
 | Enrichment worker | `worker/enrich.py` | Reads each new or changed description through LiteLLM and stores Markdown and structured facts. See [LLM enrichment](infrastructure.md#llm-enrichment) |
+| Chat and MCP server | `chat/` | A LangGraph agent with two modes (advisor, conversation) and an MCP server with the listing tools. See [AI chat](chat.md) |
 | LiteLLM proxy | `infra/litellm/` | One OpenAI-compatible endpoint for AI features. See [AI gateway](infrastructure.md#ai-gateway-litellm) |
 
 ## Import flow

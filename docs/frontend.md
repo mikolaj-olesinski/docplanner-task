@@ -14,6 +14,7 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages a
 - The offer page shows a small map of the offer's location when the API returned coordinates. Portals publish approximate positions, and the page says so.
 - `src/api.ts` holds the response types and the fetch helpers. It is the only place that knows the API paths.
 - Missing values are shown as a dash. An offer without photos shows a placeholder (`components/PhotoFrame.vue`).
+- `components/ChatPanel.vue` is the [AI chat](chat.md) panel, shown on every page. `src/chat.ts` reads the event stream of `POST /api/chat`. Two modes keep separate conversations; only offers confirmed by the service become links.
 - Photo URLs from the API are used as given. Stored photos are paths on the API, so they go through the same `/api` proxy as the data.
 
 ## Run
@@ -21,7 +22,7 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages a
 ```sh
 cd frontend
 npm ci
-npm run dev        # http://localhost:5173, proxies /api to http://localhost:5080 (override with API_URL)
+npm run dev        # http://localhost:5173, proxies /api to http://localhost:5080 (API_URL) and /api/chat to http://localhost:8000 (CHAT_URL)
 npm run build      # type check and production build
 ```
 

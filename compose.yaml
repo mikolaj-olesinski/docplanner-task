@@ -135,12 +135,48 @@ services:
       retries: 30
       start_period: 10s
 
-  # The listings UI. nginx serves the build and forwards /api to API_UPSTREAM. The API is not a
-  # Compose service yet, so by default it reaches one running on the host at port 5080.
+  # MCP server with the listing tools (search, compare, similar offers, statistics). It only reads
+  # through the listings API, which is not a Compose service yet, so it reaches the one on the host.
+  listings-mcp:
+    build: ./chat
+    environment:
+      LISTINGS_API_URL: ${API_UPSTREAM:-http://host.docker.internal:5080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # The AI chat: a LangGraph agent that uses the tools of listings-mcp and the model behind LiteLLM.
+  # It streams answers to the browser as Server-Sent Events at /api/chat (nginx forwards it here).
+  chat:
+    build: ./chat
+    command: ["uvicorn", "app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Copy .env.example to .env}
+      LITELLM_URL: http://litellm:4000/v1
+      MCP_URL: http://listings-mcp:8000/mcp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      listings-mcp:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+
+  # The listings UI. nginx serves the build, forwards /api/chat to the chat service and the rest of
+  # /api to API_UPSTREAM. The API is not a Compose service yet, so by default it reaches one running
+  # on the host at port 5080.
   frontend:
     build: ./frontend
     environment:
       API_UPSTREAM: ${API_UPSTREAM:-http://host.docker.internal:5080}
+      CHAT_UPSTREAM: http://chat:8000
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

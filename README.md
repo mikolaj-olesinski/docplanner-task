@@ -44,6 +44,7 @@ See [the infrastructure guide](docs/infrastructure.md) for the architecture, dat
 - [Architecture](docs/architecture.md): components, import flow, read flow, data rules.
 - [Infrastructure](docs/infrastructure.md): queues, workers, database schema, photos, dashboards, LiteLLM, tests.
 - [API](docs/api.md): endpoints, query parameters, contract rules.
+- [AI chat](docs/chat.md): advisor and conversation modes, MCP tools, LangGraph agent, how answers are checked.
 - [Frontend](docs/frontend.md): pages, URL state, run and tests.
 - [Data sources](docs/data-sources.md): why Otodom and OLX, conditions of use.
 - [Next steps](docs/roadmap.md): planned LLM extraction, map, keywords, and AI chat.
@@ -52,6 +53,7 @@ See [the infrastructure guide](docs/infrastructure.md) for the architecture, dat
 
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.
 - `frontend/` contains the Vue listings UI and its Playwright tests.
+- `chat/` contains the MCP tool server, the LangGraph chat agent and their tests (see [AI chat](docs/chat.md)).
 - [AGENTS.md](AGENTS.md) lists the local verification commands and shared workflow.
 - [docs/data-sources.md](docs/data-sources.md) compares the candidate data sources and the reasoning behind the choice.
 - [docs/skills.md](docs/skills.md) records the installed agent skills and upstream versions.
