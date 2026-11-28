@@ -198,10 +198,10 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
     [Fact]
     public async Task Map_returns_every_matching_offer_with_coordinates_and_ignores_paging()
     {
-        var all = await api.Client.GetFromJsonAsync<MapPoint[]>("/api/listings/map?pageSize=1&page=2", Json);
+        var all = (await api.Client.GetFromJsonAsync<MapPoint[]>("/api/listings/map?pageSize=1&page=2", Json))!;
         var krowodrza = await api.Client.GetFromJsonAsync<MapPoint[]>("/api/listings/map?district=Krowodrza&balcony=true", Json);
 
-        Assert.Equal(new long[] { 1L, 2, 3, 4, 5, 6 }, all!.Select(point => point.Id).Order());
+        Assert.Equal(new long[] { 1L, 2, 3, 4, 5, 6 }, all.Select(point => point.Id).Order());
         Assert.Equal(new MapPoint(1, "Jasne mieszkanie z balkonem", 50.07m, 19.92m, 600000, 50, 2), all.Single(point => point.Id == 1));
         Assert.Equal(new long[] { 1L, 5 }, krowodrza!.Select(point => point.Id).Order());
     }
@@ -239,8 +239,10 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         }
 
         Assert.True(File.Exists(path), "docs/openapi.json is missing. Run with UPDATE_OPENAPI=1.");
+        var onDisk = await File.ReadAllTextAsync(path);
+        var tmpDiff = string.Join("\n", formatted.Split('\n').Except(onDisk.Split('\n')).Select(l => "+ " + l).Concat(onDisk.Split('\n').Except(formatted.Split('\n')).Select(l => "- " + l)));
         Assert.True(
-            formatted == await File.ReadAllTextAsync(path),
-            "The API contract changed. Review the change, then regenerate docs/openapi.json with UPDATE_OPENAPI=1.");
+            formatted == onDisk,
+            tmpDiff + "\nThe API contract changed. Review the change, then regenerate docs/openapi.json with UPDATE_OPENAPI=1.");
     }
 }
