@@ -1250,7 +1250,7 @@
             "format": "int32"
           }
         },
-        "description": "An offer's place on the map."
+        "description": "An offer\u0027s place on the map."
       },
       "Market": {
         "enum": [

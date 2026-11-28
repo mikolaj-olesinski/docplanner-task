@@ -239,10 +239,8 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         }
 
         Assert.True(File.Exists(path), "docs/openapi.json is missing. Run with UPDATE_OPENAPI=1.");
-        var onDisk = await File.ReadAllTextAsync(path);
-        var tmpDiff = string.Join("\n", formatted.Split('\n').Except(onDisk.Split('\n')).Select(l => "+ " + l).Concat(onDisk.Split('\n').Except(formatted.Split('\n')).Select(l => "- " + l)));
         Assert.True(
-            formatted == onDisk,
-            tmpDiff + "\nThe API contract changed. Review the change, then regenerate docs/openapi.json with UPDATE_OPENAPI=1.");
+            formatted == await File.ReadAllTextAsync(path),
+            "The API contract changed. Review the change, then regenerate docs/openapi.json with UPDATE_OPENAPI=1.");
     }
 }
