@@ -73,3 +73,17 @@ test("filtry udogodnień trafiają do API tylko po zaznaczeniu", async ({ page }
   await expect.poll(() => Object.fromEntries(seen.listings.at(-1) ?? [])).toMatchObject({ balcony: "true", maxFee: "700" });
   expect(seen.listings.at(-1)?.has("parking")).toBe(false);
 });
+
+test("na wąskim ekranie (320 px) strona nie przewija się w poziomie", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await expect(page.locator(".card")).toHaveCount(20);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.locator(".card").first().click();
+  await expect(page).toHaveURL(/\/oferty\/\d+/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(detailOverflow).toBeLessThanOrEqual(0);
+});

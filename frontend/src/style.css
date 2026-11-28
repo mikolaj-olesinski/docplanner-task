@@ -35,7 +35,7 @@ button.ghost:hover:not(:disabled) { border-color: var(--teal); }
 input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 
 .search { display: flex; gap: 8px; margin-bottom: 20px; }
-.search input { flex: 1; font-size: 1.05rem; padding: 12px 14px; }
+.search input { flex: 1; min-width: 0; font-size: 1.05rem; padding: 12px 14px; }
 .filter-toggle { display: none; }
 
 .layout { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; }
@@ -103,7 +103,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .muted { color: var(--muted); }
 
 @media (max-width: 860px) {
-  .layout, .detail-grid { grid-template-columns: 1fr; }
+  .layout, .detail-grid { grid-template-columns: minmax(0, 1fr); }
   .filter-toggle { display: inline-block; }
   .filters { display: none; position: static; }
   .filters.open { display: grid; }
