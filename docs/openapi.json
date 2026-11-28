@@ -10,6 +10,28 @@
     }
   ],
   "paths": {
+    "/api/session": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "Start or resume the browser\u0027s session",
+        "description": "Returns the user of the session cookie. When the request has no valid cookie, creates an anonymous guest and sets the httpOnly \u0060listings_session\u0060 cookie. Call it once when the app starts.",
+        "operationId": "StartSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/listings": {
       "get": {
         "tags": [
@@ -578,6 +600,319 @@
           }
         }
       }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "Turn the guest into an account",
+        "description": "Sets the e-mail and password of the current guest, so its favorites and chats stay with the account, and starts a fresh session. Needs the session cookie (\u0060POST /api/session\u0060 first).",
+        "operationId": "Register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "Log in to an account",
+        "description": "Starts a session for the account. Favorites of the guest session in use are added to the account\u0027s.",
+        "operationId": "Login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "End the session",
+        "description": "Deletes the session and the cookie. Call \u0060POST /api/session\u0060 afterwards to get a new guest.",
+        "operationId": "Logout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Get the current user",
+        "description": "Returns the user of the session cookie. Other services use it to check who a request comes from.",
+        "operationId": "GetMe",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/favorites": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "List favorite offers",
+        "description": "Returns the user\u0027s favorite offers, most recently added first (at most 500).",
+        "operationId": "ListFavorites",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListingSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/favorites/{listingId}": {
+      "put": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Add a favorite",
+        "description": "Adds the offer to the favorites. Adding it again changes nothing.",
+        "operationId": "AddFavorite",
+        "parameters": [
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Remove a favorite",
+        "description": "Removes the offer from the favorites. Removing one that is not a favorite changes nothing.",
+        "operationId": "RemoveFavorite",
+        "parameters": [
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/recommendations": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Get offers similar to the favorites",
+        "description": "Scores every other offer against each favorite (district, price per m\u00B2, area, rooms, shared balcony, parking and elevator) and returns the best eight with the reasons. Empty when there are no favorites.",
+        "operationId": "GetRecommendations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Recommendation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -588,6 +923,27 @@
           "business",
           null
         ]
+      },
+      "Credentials": {
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "type": "string",
+            "description": "E-mail address; compared without regard to case."
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "type": "string",
+            "description": "Password, 8 to 128 characters."
+          }
+        },
+        "description": "Credentials for \u0060/api/auth/register\u0060 and \u0060/api/auth/login\u0060."
       },
       "DistrictOption": {
         "required": [
@@ -1259,6 +1615,37 @@
           null
         ]
       },
+      "Me": {
+        "required": [
+          "id",
+          "email",
+          "isGuest"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "User identifier.",
+            "format": "int64"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "E-mail address, or null for a guest."
+          },
+          "isGuest": {
+            "type": "boolean",
+            "description": "True until the visitor registers; a guest keeps favorites and chats in this browser only."
+          }
+        },
+        "description": "Who the browser is. Everyone is a guest until they register."
+      },
       "Photo": {
         "required": [
           "url",
@@ -1383,12 +1770,59 @@
           }
         },
         "description": "An inclusive range. Both ends are null when no offer has the value."
+      },
+      "Recommendation": {
+        "required": [
+          "listing",
+          "score",
+          "similarTo",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "listing": {
+            "description": "The offer.",
+            "$ref": "#/components/schemas/ListingSummary"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Similarity to the closest favorite, 0 to 12.",
+            "format": "double"
+          },
+          "similarTo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Id of the favorite it resembles most.",
+            "format": "int64"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it was recommended, in Polish."
+          }
+        },
+        "description": "An offer similar to the user\u0027s favorites."
       }
     }
   },
   "tags": [
     {
+      "name": "Session"
+    },
+    {
       "name": "Listings"
+    },
+    {
+      "name": "Account"
     }
   ]
 }

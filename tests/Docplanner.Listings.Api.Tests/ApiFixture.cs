@@ -39,6 +39,9 @@ public sealed class ApiFixture : IAsyncLifetime
         Client = _factory.CreateClient();
     }
 
+    /// <summary>A client that keeps no cookies itself, so a test sees and controls the session cookie.</summary>
+    public Browser NewBrowser() => new(_factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
