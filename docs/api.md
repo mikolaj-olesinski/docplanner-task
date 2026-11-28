@@ -33,12 +33,18 @@ All are optional.
 | `minArea`, `maxArea` | Area in m², inclusive |
 | `minRooms`, `maxRooms` | Number of rooms, inclusive |
 | `market` | `primary` or `secondary` |
+| `balcony`, `parking`, `elevator` | `true` keeps offers whose description states it; `false` keeps offers whose description says it is absent. Offers that were not processed by the LLM worker or whose text is silent are excluded either way |
+| `maxFee` | Highest monthly building fee in PLN; offers without a stated fee are excluded |
 | `sort` | `relevance` (default with `q`), `newest` (default without `q`), `priceAsc`, `priceDesc`, `pricePerM2Asc`, `areaDesc` |
 | `page`, `pageSize` | Page from 1; 1 to 100 offers per page, default 20 |
 
 A filter excludes offers whose value is unknown: `minPrice=1` hides offers without a price. When sorting by price, price per m² or area, offers without that value come last. Ties are ordered by id, so pages never overlap.
 
 The response is `{ items, page, pageSize, totalItems, totalPages }`. Invalid values (`minPrice` above `maxPrice`, `pageSize=500`, an unknown `sort`, `q` without a usable word) return `400` with problem details naming the parameter.
+
+## Extracted fields
+
+`GET /api/listings/{id}` adds `descriptionMarkdown` (the same description with headings in bold and enumerations as `-` bullets) and `features` (`balcony`, `parking`, `elevator`, `monthlyFeePln`, `condition`, `highlights`). Both are `null` until the [enrichment worker](infrastructure.md#llm-enrichment) has processed the offer. A fact inside `features` is `null` when the description does not state it.
 
 ## Contract rules for the frontend
 

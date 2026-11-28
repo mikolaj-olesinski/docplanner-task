@@ -61,3 +61,15 @@ test("błąd API pokazuje komunikat", async ({ page }) => {
   await page.goto("/?minPrice=9&maxPrice=1");
   await expect(page.getByRole("alert")).toContainText("minPrice is above maxPrice.");
 });
+
+test("filtry udogodnień trafiają do API tylko po zaznaczeniu", async ({ page }) => {
+  const seen = await mockApi(page);
+  await page.goto("/");
+  if (await page.getByRole("button", { name: /Filtry/ }).isVisible()) await page.getByRole("button", { name: /Filtry/ }).click();
+  const filters = page.getByRole("form", { name: "Filtry" });
+  await filters.getByLabel("Balkon lub taras").check();
+  await filters.getByLabel("Czynsz do (zł)").fill("700");
+  await filters.getByRole("button", { name: "Zastosuj" }).click();
+  await expect.poll(() => Object.fromEntries(seen.listings.at(-1) ?? [])).toMatchObject({ balcony: "true", maxFee: "700" });
+  expect(seen.listings.at(-1)?.has("parking")).toBe(false);
+});

@@ -87,9 +87,10 @@ Open Grafana at `http://127.0.0.1:3000` (or `GRAFANA_PORT` from `.env`) with use
 | --- | --- | --- |
 | [Listing imports](http://127.0.0.1:3000/d/listings-imports) | Totals by source, runs by worker with retries and duration, recent runs with errors | MySQL `import_runs` |
 | [Listings data](http://127.0.0.1:3000/d/listings-data) | Listing count, cross-listed pairs, the Kraków 40–80 m² count, photos stored, missing values and photos per listing by source, price per m² by district, area bands, table and index size | MySQL `listings` |
+| [LLM enrichment](http://127.0.0.1:3000/d/listings-enrichment) | Coverage, extracted facts (yes, no, unknown), tokens per model, recent runs, recent failures | MySQL `listing_enrichment`, `enrichment_runs` |
 | [Queues and workers](http://127.0.0.1:3000/d/listings-queues) | Consumers per queue (a worker is online when its queue has one), dead-lettered jobs, queue depth, delivery and acknowledgement rates, broker connections and memory | Prometheus, scraping RabbitMQ's built-in exporter |
 
-Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs` and `listings`. [RabbitMQ Management](http://127.0.0.1:15672) remains available with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` for inspecting individual messages.
+Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs`, `listings`, `listing_photos`, `listing_enrichment`, and `enrichment_runs`. [RabbitMQ Management](http://127.0.0.1:15672) remains available with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` for inspecting individual messages.
 
 Worker metrics come from RabbitMQ and `import_runs` rather than from Celery events. The common Celery exporter declares transient non-exclusive queues, which RabbitMQ 4 no longer permits by default.
 
@@ -101,7 +102,7 @@ The `litellm` service runs the [LiteLLM proxy](https://docs.litellm.ai/docs/simp
 
 | Setting in `.env` | Meaning |
 | --- | --- |
-| `LITELLM_MODEL` | Any LiteLLM model string, e.g. `anthropic/claude-haiku-5-5` (default) or `openai/gpt-5-mini` |
+| `LITELLM_MODEL` | Any LiteLLM model string, e.g. `deepseek/deepseek-flash` (default, DeepSeek V4.1 Flash) or `openai/gpt-5-mini` |
 | `LITELLM_PROVIDER_API_KEY` | The provider's API key. Leave empty to run the stack without AI. |
 | `LITELLM_MASTER_KEY` | The bearer token clients send to the proxy |
 
@@ -113,7 +114,21 @@ python3 scripts/check-litellm.py http://127.0.0.1:4000
 python3 scripts/check-litellm.py http://127.0.0.1:4000 --completion
 ```
 
-Message logging is turned off in the proxy because prompts will contain scraped listing text. No AI feature uses the gateway yet. The next slices are turning a vague search query into filters (scenario B) and extracting facts from descriptions.
+Message logging is turned off in the proxy because prompts will contain scraped listing text. The enrichment worker below is the first feature to use the gateway.
+
+## LLM enrichment
+
+`worker-enrich` consumes the queue `listings.enrich`. A successful import queues one task; `docker compose exec -T worker-enrich python -m enrich` queues one by hand (`--limit 5` for a trial). The task selects offers with a description that were never processed, failed before, or whose title or description changed (compared by SHA-256), and sends each one to the `listings-llm` alias through LangChain. The model returns a Pydantic-validated `Extraction`:
+
+- `headings` and `bullets`: the numbers of the description lines that are section headings and enumeration items. The model never rewrites text. The program builds `description_md` from the original lines (bold headings, `-` bullets, long lines cut at sentence ends), so no word can change. Descriptions longer than 6,000 characters are sent cut; the rest shows as plain paragraphs.
+- `balcony`, `parking`, `elevator`, `monthly_fee_pln`, `property_condition`: filled only when the text states it. `NULL` means the description does not say, which is different from "no".
+- `highlights`: up to 8 label and value rows for the "key features" table.
+
+Results go to `listing_enrichment` (one row per offer) and one row per task to `enrichment_runs`. Four offers are processed in parallel; one failing offer is recorded with its error and retried by the next run, and does not stop the others. The API and the frontend read the stored rows, so a page view never calls the model. An existing database needs the two new tables from `infra/mysql/01-schema.sql` (and the two grants in `02-grafana-reader.sh`), or a fresh volume.
+
+```sh
+docker compose exec -T worker-enrich python -m unittest -v test_enrich   # no model calls
+```
 
 ## Scheduling
 

@@ -69,3 +69,44 @@ CREATE TABLE listing_photos (
     PRIMARY KEY (listing_id, position),
     CONSTRAINT listing_photos_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE
 );
+
+-- Facts and tidy text that the LLM worker extracts from a description. One row per listing.
+-- A missing fact is NULL, never false: "no balcony mentioned" is not "no balcony".
+-- source_hash is the SHA-256 of the title and description that were sent, so an unchanged offer is not sent again.
+CREATE TABLE listing_enrichment (
+    listing_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    source_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    status ENUM('succeeded', 'failed') NOT NULL,
+    model VARCHAR(100) NULL,
+    -- The description formatted as Markdown by the program from the model's line numbers, so no word changes.
+    description_md MEDIUMTEXT NULL,
+    balcony BOOLEAN NULL,
+    parking BOOLEAN NULL,
+    elevator BOOLEAN NULL,
+    monthly_fee_pln DECIMAL(10, 2) NULL,
+    property_condition ENUM('to_renovate', 'good', 'renovated', 'new') NULL,
+    -- [{"label": "Balkon", "value": "tak, południowy"}, ...] for the "key features" table.
+    highlights JSON NULL,
+    error_message VARCHAR(255) NULL,
+    prompt_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+    completion_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+    enriched_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY listing_enrichment_balcony (balcony),
+    KEY listing_enrichment_parking (parking),
+    KEY listing_enrichment_elevator (elevator),
+    CONSTRAINT listing_enrichment_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE
+);
+
+-- One row per enrichment task, for the dashboards.
+CREATE TABLE enrichment_runs (
+    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    selected INT UNSIGNED NOT NULL,
+    succeeded INT UNSIGNED NOT NULL,
+    failed INT UNSIGNED NOT NULL,
+    prompt_tokens INT UNSIGNED NOT NULL,
+    completion_tokens INT UNSIGNED NOT NULL,
+    model VARCHAR(100) NULL,
+    started_at TIMESTAMP(3) NOT NULL,
+    finished_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    INDEX enrichment_runs_finished (finished_at)
+);

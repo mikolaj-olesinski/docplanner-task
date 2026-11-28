@@ -1,2 +1,5 @@
 celery==5.7.0
 mysql-connector-python==26.10.0
+langchain-openai==1.8.5
+langchain-core==1.8.5
+pydantic==2.14.4

@@ -9,4 +9,6 @@ CREATE USER 'grafana_reader'@'%' IDENTIFIED BY '$reader_password';
 GRANT SELECT ON listings.import_runs TO 'grafana_reader'@'%';
 GRANT SELECT ON listings.listings TO 'grafana_reader'@'%';
 GRANT SELECT ON listings.listing_photos TO 'grafana_reader'@'%';
+GRANT SELECT ON listings.listing_enrichment TO 'grafana_reader'@'%';
+GRANT SELECT ON listings.enrichment_runs TO 'grafana_reader'@'%';
 SQL
