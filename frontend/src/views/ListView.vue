@@ -7,7 +7,7 @@ import ListingCard from "../components/ListingCard.vue";
 const route = useRoute();
 const router = useRouter();
 
-const FIELDS = ["q", "city", "district", "minPrice", "maxPrice", "minArea", "maxArea", "minRooms", "maxRooms", "market", "sort"] as const;
+const FIELDS = ["q", "city", "district", "minPrice", "maxPrice", "minArea", "maxArea", "minRooms", "maxRooms", "market", "balcony", "parking", "elevator", "maxFee", "sort"] as const;
 type Field = (typeof FIELDS)[number];
 
 // The URL is the single source of truth, so a search can be shared and survives a reload.
@@ -159,6 +159,16 @@ const pageList = computed(() => {
               <option value="secondary">Wtórny</option>
             </select>
           </label>
+        </fieldset>
+        <fieldset>
+          <legend>Udogodnienia</legend>
+          <label class="check"><input v-model="form.balcony" type="checkbox" true-value="true" false-value="" /> Balkon lub taras</label>
+          <label class="check"><input v-model="form.parking" type="checkbox" true-value="true" false-value="" /> Parking lub garaż</label>
+          <label class="check"><input v-model="form.elevator" type="checkbox" true-value="true" false-value="" /> Winda</label>
+          <label>Czynsz do (zł)
+            <input v-model="form.maxFee" type="number" min="0" inputmode="numeric" placeholder="np. 700" />
+          </label>
+          <p class="hint">Dane odczytane z opisów. Oferty, których opis o tym milczy, są ukryte.</p>
         </fieldset>
         <div class="actions">
           <button type="submit" class="primary">Zastosuj</button>

@@ -26,5 +26,14 @@ internal static class SeedData
             (1, 0, 'https://cdn.example.test/a1-0.jpg', 'otodom/a1/0.jpg', 4),
             (1, 1, 'https://cdn.example.test/a1-1.jpg', NULL, NULL),
             (2, 0, 'https://cdn.example.test/a2-0.jpg', NULL, NULL);
+
+        -- Offer 1: processed, balcony and a fee, no parking. Offer 5: processed, everything present, wording check failed (no Markdown).
+        -- Offer 6: the model call failed, so its facts are unknown.
+        INSERT INTO listing_enrichment
+            (listing_id, source_hash, status, model, description_md, balcony, parking, elevator, monthly_fee_pln, property_condition, highlights)
+        VALUES
+            (1, 'h1', 'succeeded', 'test', '**Spokojna** okolica, blisko parku.', 1, 0, NULL, 650, 'good', '[{"label": "Balkon", "value": "tak"}]'),
+            (5, 'h5', 'succeeded', 'test', NULL, 1, 1, 1, 400, 'new', '[]'),
+            (6, 'h6', 'failed', 'test', NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         """;
 }

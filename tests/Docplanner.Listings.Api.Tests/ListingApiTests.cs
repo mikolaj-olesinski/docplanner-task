@@ -80,6 +80,36 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Feature_filters_use_only_facts_the_model_extracted()
+    {
+        Assert.Equal(new long[] { 1L, 5 }, await Sorted("?balcony=true"));
+        Assert.Equal(new long[] { 5L }, await Ids("?parking=true"));
+        Assert.Equal(new long[] { 5L }, await Ids("?elevator=true"));
+        Assert.Equal(new long[] { 5L }, await Ids("?maxFee=500"));
+        Assert.Equal(new long[] { 5L }, await Ids("?balcony=true&maxFee=500&q=balkon"));
+        Assert.Equal(new long[] { 1L }, await Ids("?parking=false"));
+    }
+
+    [Fact]
+    public async Task Detail_carries_markdown_and_features_only_for_processed_offers()
+    {
+        using var processed = JsonDocument.Parse(await api.Client.GetStringAsync("/api/listings/1"));
+        var root = processed.RootElement;
+        Assert.Equal("**Spokojna** okolica, blisko parku.", root.GetProperty("descriptionMarkdown").GetString());
+        var features = root.GetProperty("features");
+        Assert.True(features.GetProperty("balcony").GetBoolean());
+        Assert.False(features.GetProperty("parking").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, features.GetProperty("elevator").ValueKind);
+        Assert.Equal(650m, features.GetProperty("monthlyFeePln").GetDecimal());
+        Assert.Equal("good", features.GetProperty("condition").GetString());
+        Assert.Equal("Balkon", features.GetProperty("highlights")[0].GetProperty("label").GetString());
+
+        using var failed = JsonDocument.Parse(await api.Client.GetStringAsync("/api/listings/6"));
+        Assert.Equal(JsonValueKind.Null, failed.RootElement.GetProperty("features").ValueKind);
+        Assert.Equal(JsonValueKind.Null, failed.RootElement.GetProperty("descriptionMarkdown").ValueKind);
+    }
+
+    [Fact]
     public async Task Offers_without_a_value_sort_last_and_ties_are_ordered_by_id()
     {
         Assert.Equal(new long[] { 3L, 1, 5, 6, 4, 2 }, await Ids("?sort=priceAsc"));

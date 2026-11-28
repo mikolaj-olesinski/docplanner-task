@@ -12,7 +12,9 @@ flowchart LR
     API["ASP.NET Core API"] -->|"SQL"| DB
     API -->|"serves files"| Vol
     UI["Vue frontend · nginx"] -->|"/api"| API
-    LLM["LiteLLM proxy"] -.->|"not used yet"| API
+    WE["worker-enrich"] -->|"chain"| LLM["LiteLLM proxy"]
+    WE -->|"facts, Markdown"| DB
+    MQ --> WE
     DB --> Grafana
     MQ --> Prom["Prometheus"] --> Grafana
 ```
@@ -29,7 +31,8 @@ flowchart LR
 | API | `src/Docplanner.Listings.Api/` | Search, filters, sorting, paging, details, and photo files. See the [API guide](api.md) |
 | Frontend | `frontend/` | List and detail pages. See the [frontend guide](frontend.md) |
 | Grafana and Prometheus | `infra/` | Dashboards for imports, data quality, and queues. See [dashboards](infrastructure.md#dashboards) |
-| LiteLLM proxy | `infra/litellm/` | One OpenAI-compatible endpoint for future AI features. See [AI gateway](infrastructure.md#ai-gateway-litellm) |
+| Enrichment worker | `worker/enrich.py` | Reads each new or changed description through LiteLLM and stores Markdown and structured facts. See [LLM enrichment](infrastructure.md#llm-enrichment) |
+| LiteLLM proxy | `infra/litellm/` | One OpenAI-compatible endpoint for AI features. See [AI gateway](infrastructure.md#ai-gateway-litellm) |
 
 ## Import flow
 
@@ -57,4 +60,4 @@ The browser calls the frontend at `/`. nginx serves the built Vue app and forwar
 - The API is not a Compose service yet. The frontend container reaches it on the host (`API_UPSTREAM`).
 - The API uses the importer's MySQL account.
 - Imports run on demand from the CLI. There is no scheduler.
-- No feature uses the LiteLLM gateway yet.
+- Only the enrichment worker uses the LiteLLM gateway. The AI chat and the query-to-filters feature are still planned.

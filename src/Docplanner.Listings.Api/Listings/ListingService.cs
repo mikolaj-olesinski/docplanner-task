@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Dapper;
 using MySqlConnector;
 
@@ -8,6 +9,9 @@ namespace Docplanner.Listings.Api.Listings;
 public sealed class ListingService(MySqlDataSource dataSource) : IListingService
 {
     static ListingService() => DefaultTypeMap.MatchNamesWithUnderscores = true;
+
+    // Facts from the LLM worker. An offer that was not processed has no row, so its facts are unknown.
+    private const string Join = "LEFT JOIN listing_enrichment e ON e.listing_id = l.id AND e.status = 'succeeded'";
 
     private const string SummaryColumns = "l.id, l.title, l.city, l.district, l.price_pln, l.price_per_m2_pln, l.area_m2, l.rooms, l.floor, l.market, l.published_at";
 
@@ -36,6 +40,10 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
         AddFilter(where, parameters, "l.area_m2 <= @maxArea", "maxArea", query.MaxArea);
         AddFilter(where, parameters, "l.rooms >= @minRooms", "minRooms", query.MinRooms);
         AddFilter(where, parameters, "l.rooms <= @maxRooms", "maxRooms", query.MaxRooms);
+        AddFilter(where, parameters, "e.balcony = @balcony", "balcony", query.Balcony);
+        AddFilter(where, parameters, "e.parking = @parking", "parking", query.Parking);
+        AddFilter(where, parameters, "e.elevator = @elevator", "elevator", query.Elevator);
+        AddFilter(where, parameters, "e.monthly_fee_pln <= @maxFee", "maxFee", query.MaxFee);
         AddFilter(where, parameters, "l.market = @market", "market", query.MarketFilter()?.ToString().ToLowerInvariant());
 
         var sort = query.SortOrder() ?? (terms.Count > 0 ? ListingSort.Relevance : ListingSort.Newest);
@@ -55,10 +63,10 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var total = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) FROM listings l {where}", parameters, cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) FROM listings l {Join} {where}", parameters, cancellationToken: cancellationToken));
         var rows = (await connection.QueryAsync<SummaryRow>(
             new CommandDefinition(
-                $"SELECT {SummaryColumns} FROM listings l {where} ORDER BY {orderBy} LIMIT @limit OFFSET @offset",
+                $"SELECT {SummaryColumns} FROM listings l {Join} {where} ORDER BY {orderBy} LIMIT @limit OFFSET @offset",
                 parameters,
                 cancellationToken: cancellationToken))).ToList();
 
@@ -97,7 +105,15 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                 "SELECT listing_id, position, source_url, local_path FROM listing_photos WHERE listing_id = @id ORDER BY position",
                 new { id },
                 cancellationToken: cancellationToken))).Select(photo => photo.ToPhoto()).ToList();
-        return row.ToDetail(photos);
+        var enrichment = await connection.QuerySingleOrDefaultAsync<EnrichmentRow>(
+            new CommandDefinition(
+                """
+                SELECT description_md, balcony, parking, elevator, monthly_fee_pln, property_condition, highlights
+                FROM listing_enrichment WHERE listing_id = @id AND status = 'succeeded'
+                """,
+                new { id },
+                cancellationToken: cancellationToken));
+        return row.ToDetail(photos, enrichment);
     }
 
     /// <inheritdoc />
@@ -155,10 +171,21 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
         decimal? PricePln, decimal? PricePerM2Pln, decimal? AreaM2, byte? Rooms, byte? Floor, string? Market,
         string? AdvertiserType, string Source, string Url, DateTime? PublishedAt, DateTime FirstSeenAt, DateTime UpdatedAt)
     {
-        public ListingDetail ToDetail(IReadOnlyList<Photo> photos) =>
+        public ListingDetail ToDetail(IReadOnlyList<Photo> photos, EnrichmentRow? enrichment) =>
             new((long)Id, Title, Description, City, District, Latitude, Longitude, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor,
                 ParseEnum<Market>(Market), ParseEnum<AdvertiserType>(AdvertiserType), Source, Url, Utc(PublishedAt),
-                Utc(FirstSeenAt)!.Value, Utc(UpdatedAt)!.Value, photos.Count > 0 ? photos[0] : null, photos);
+                Utc(FirstSeenAt)!.Value, Utc(UpdatedAt)!.Value, photos.Count > 0 ? photos[0] : null, photos,
+                enrichment?.DescriptionMd, enrichment?.ToFeatures());
+    }
+
+    private sealed record EnrichmentRow(
+        string? DescriptionMd, bool? Balcony, bool? Parking, bool? Elevator, decimal? MonthlyFeePln, string? PropertyCondition, string? Highlights)
+    {
+        public ListingFeatures ToFeatures() =>
+            new(Balcony, Parking, Elevator, MonthlyFeePln, ParseEnum<PropertyCondition>(PropertyCondition?.Replace("_", string.Empty)), ParseHighlights(Highlights));
+
+        private static IReadOnlyList<Highlight> ParseHighlights(string? json) =>
+            json is null ? [] : JsonSerializer.Deserialize<List<Highlight>>(json, JsonSerializerOptions.Web) ?? [];
     }
 
     private sealed record PhotoRow(ulong ListingId, byte Position, string SourceUrl, string? LocalPath)

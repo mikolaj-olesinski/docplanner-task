@@ -43,3 +43,21 @@ test("nieistniejąca oferta pokazuje komunikat 404", async ({ page }) => {
   await page.goto("/oferty/404");
   await expect(page.getByRole("alert")).toContainText("Nie znaleziono tej oferty.");
 });
+
+test("oferta po ekstrakcji pokazuje listę w opisie i tabelę najważniejszych cech", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/oferty/3");
+  await expect(page.locator(".description li")).toHaveText(["Balkon od południa", "Garaż w cenie"]);
+  await expect(page.locator(".description strong")).toHaveText("Pierwszy");
+  const features = page.getByRole("region", { name: "Najważniejsze cechy" });
+  await expect(features.getByText("Winda").locator("..")).toContainText("brak informacji");
+  await expect(features.getByText("Czynsz").locator("..")).toContainText("650 zł / mies.");
+  await expect(features.getByText("Ogrzewanie").locator("..")).toContainText("miejskie");
+});
+
+test("oferta bez ekstrakcji pokazuje oryginalny opis i bez tabeli cech", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/oferty/1");
+  await expect(page.getByText("Drugi akapit z balkonem.")).toBeVisible();
+  await expect(page.locator(".features")).toHaveCount(0);
+});

@@ -19,6 +19,11 @@ const make = (id: number, over: Record<string, unknown> = {}) => ({
 export const detail = (id: number, photos: number) => ({
   ...make(id),
   description: "Pierwszy akapit opisu.\n\nDrugi akapit z balkonem.",
+  // Offer 3 was processed by the LLM worker; the others were not.
+  descriptionMarkdown: id === 3 ? "**Pierwszy** akapit opisu.\n\n- Balkon od południa\n- Garaż w cenie" : null,
+  features: id === 3
+    ? { balcony: true, parking: true, elevator: null, monthlyFeePln: 650, condition: "good", highlights: [{ label: "Ogrzewanie", value: "miejskie" }] }
+    : null,
   advertiserType: "private",
   source: "olx",
   sourceUrl: "https://www.olx.pl/d/oferta/test",

@@ -17,6 +17,8 @@ from sources import SOURCES, read_source
 from web import SourceUnavailable
 
 FAILED_QUEUE = "listings.failed"
+ENRICH_QUEUE = "listings.enrich"
+ENRICH_TASK = "listings.enrich"
 TRANSIENT_DB_ERRORS = {
     errorcode.CR_CONNECTION_ERROR,
     errorcode.CR_CONN_HOST_ERROR,
@@ -46,6 +48,19 @@ job_queues = tuple(
     )
     for source in SOURCES.values()
 )
+# Enrichment calls a paid LLM, so it has its own queue and worker and never slows an import.
+enrich_queue = Queue(
+    ENRICH_QUEUE,
+    listings_exchange,
+    routing_key=ENRICH_QUEUE,
+    queue_arguments={
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "listings.dead",
+        "x-dead-letter-routing-key": FAILED_QUEUE,
+        "x-dead-letter-strategy": "at-least-once",
+        "x-overflow": "reject-publish",
+    },
+)
 failed_jobs = Queue(
     FAILED_QUEUE,
     Exchange("listings.dead", type="direct"),
@@ -57,7 +72,7 @@ rabbit_user = quote(os.environ["RABBITMQ_USER"], safe="")
 rabbit_password = quote(os.environ["RABBITMQ_PASSWORD"], safe="")
 app = Celery("listings", broker=f"amqp://{rabbit_user}:{rabbit_password}@rabbitmq:5672//")
 app.conf.update(
-    task_queues=job_queues,
+    task_queues=(*job_queues, enrich_queue),
     task_default_queue=job_queues[0].name,
     task_default_delivery_mode="persistent",
     task_create_missing_queues=False,
@@ -180,6 +195,8 @@ def import_source(self, source, fail_attempts=0, offline=False):
         photo_map = {item.external_id: fetch_photos(item) for item in batch.listings}
         store_run(self.request.id, source, attempt, batch=batch, worker=self.request.hostname,
                   started_at=started_at, photo_map=photo_map)
+        if not offline:
+            request_enrichment()
     except (SourceUnavailable, mysql.connector.Error) as exc:
         retryable = isinstance(exc, (SourceUnavailable, mysql.connector.OperationalError))
         if isinstance(exc, mysql.connector.Error):
@@ -197,6 +214,14 @@ def import_source(self, source, fail_attempts=0, offline=False):
             if status == "succeeded":
                 return
         raise Reject(str(exc), requeue=False) from exc
+
+
+def request_enrichment():
+    """Ask the enrichment worker to process every offer that is new or changed. Fails quietly."""
+    try:
+        app.send_task(ENRICH_TASK, queue=ENRICH_QUEUE, routing_key=ENRICH_QUEUE)
+    except Exception:  # The import is already committed; enrichment can be requested again by hand.
+        logging.getLogger(__name__).exception("Could not queue enrichment")
 
 
 def enqueue(source, fail_attempts=0, offline=False, queue=None):
