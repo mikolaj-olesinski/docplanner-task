@@ -92,6 +92,8 @@ jobs:
         run: docker compose --env-file .env.example up --build --detach --wait --wait-timeout 120
       - name: Test worker and queues
         run: docker compose --env-file .env.example exec -T worker-otodom python -m unittest -v test_sources test_integration
+      - name: Test chat tools and agent
+        run: docker compose --env-file .env.example exec -T chat python -m unittest -v test_tools test_agent
       - name: Check Grafana dashboard
         shell: bash
         run: |
