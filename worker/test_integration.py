@@ -24,10 +24,12 @@ def wait_for(fetch, predicate=bool, timeout=30):
 
 
 def result(task_id):
-    return wait_for(lambda: query(
-        "SELECT status, attempts, fetched, saved, rejected, worker FROM import_runs WHERE id = %s",
-        (task_id,),
-    ))[0]
+    return wait_for(
+        lambda: query(
+            "SELECT status, attempts, fetched, saved, rejected, worker FROM import_runs WHERE id = %s",
+            (task_id,),
+        )
+    )[0]
 
 
 def failed_queue_size():
@@ -54,21 +56,27 @@ class ImportPipelineTests(unittest.TestCase):
         replay = enqueue("otodom", offline=True)
         self.assertEqual(result(replay)[:5], ("succeeded", 1, 3, 2, 1))
         self.assertEqual(
-            query("SELECT source, COUNT(*) FROM listings WHERE external_id IN "
-                  "('9000001', '9000002', '8000001', '8000002') GROUP BY source ORDER BY source"),
+            query(
+                "SELECT source, COUNT(*) FROM listings WHERE external_id IN "
+                "('9000001', '9000002', '8000001', '8000002') GROUP BY source ORDER BY source"
+            ),
             [("olx", 2), ("otodom", 2)],
         )
         self.assertEqual(
-            query("SELECT l.source, l.external_id FROM listings l "
-                  "JOIN listings o ON o.cross_listing_ref = CONCAT(l.source, ':', l.external_id)"),
+            query(
+                "SELECT l.source, l.external_id FROM listings l "
+                "JOIN listings o ON o.cross_listing_ref = CONCAT(l.source, ':', l.external_id)"
+            ),
             [("olx", "8000002")],
         )
 
         # Offline imports record photo URLs without downloading, and a replay does not duplicate them.
         self.assertEqual(
-            query("SELECT l.external_id, p.position, p.local_path FROM listing_photos p "
-                  "JOIN listings l ON l.id = p.listing_id WHERE l.external_id IN ('9000001', '8000001') "
-                  "ORDER BY l.external_id, p.position"),
+            query(
+                "SELECT l.external_id, p.position, p.local_path FROM listing_photos p "
+                "JOIN listings l ON l.id = p.listing_id WHERE l.external_id IN ('9000001', '8000001') "
+                "ORDER BY l.external_id, p.position"
+            ),
             [("8000001", 0, None), ("9000001", 0, None), ("9000001", 1, None)],
         )
 

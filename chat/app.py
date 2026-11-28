@@ -15,16 +15,15 @@ from typing import Annotated, Literal
 
 import aiosqlite
 import httpx
+from agent import build_graph, history, make_model, run_chat
+from api import ListingsApi
 from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
+from identity import COOKIE, ContextAuth, session_token
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, Field
-
-from agent import build_graph, history, make_model, run_chat
-from api import ListingsApi
-from identity import COOKIE, ContextAuth, session_token
 from store import ThreadStore
 from tools import brief
 
@@ -63,7 +62,15 @@ class Service:
     async def get_graph(self):
         if self.graph is None:
             if self.mcp_tools is None:
-                client = MultiServerMCPClient({"listings": {"url": MCP_URL, "transport": "streamable_http", "auth": ContextAuth()}})
+                client = MultiServerMCPClient(
+                    {
+                        "listings": {
+                            "url": MCP_URL,
+                            "transport": "streamable_http",
+                            "auth": ContextAuth(),
+                        }
+                    }
+                )
                 self.mcp_tools = await client.get_tools()
             self.graph = build_graph(self.model or make_model(), self.mcp_tools, self.saver)
         return self.graph
@@ -122,7 +129,7 @@ def create_app(service: Service | None = None) -> FastAPI:
             me = await service.api.me(token)
         except httpx.HTTPError:
             LOGGER.exception("the listings API did not answer the session check")
-            raise HTTPException(503, "Asystent jest chwilowo niedostępny.")
+            raise HTTPException(503, "Asystent jest chwilowo niedostępny.") from None
         if me is None:
             raise HTTPException(401, "Sesja wygasła. Odśwież stronę.")
         return User(me["id"], me.get("email"), token)
@@ -138,25 +145,34 @@ def create_app(service: Service | None = None) -> FastAPI:
             graph = await service.get_graph()
         except Exception:
             LOGGER.exception("chat tools are not available")
-            raise HTTPException(503, "Asystent jest chwilowo niedostępny.")
+            raise HTTPException(503, "Asystent jest chwilowo niedostępny.") from None
         favorites = await service.favorites(user)
-        await service.forget(user.id, service.store.touch(user.id, body.thread_id, body.mode, body.message))
+        await service.forget(
+            user.id, service.store.touch(user.id, body.thread_id, body.mode, body.message)
+        )
 
         async def stream():
             # The MCP client reads this while it calls tools during the turn (see identity.py).
             reset = session_token.set(user.token)
             try:
-                async for event, data in run_chat(graph, thread_key(user.id, body.thread_id), body.message, body.mode, favorites):
+                async for event, data in run_chat(
+                    graph, thread_key(user.id, body.thread_id), body.message, body.mode, favorites
+                ):
                     yield sse(event, data)
                 yield sse("done", {})
             finally:
                 session_token.reset(reset)
 
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/chat/threads")
-    async def threads(mode: Literal["advisor", "chat"] | None = None, user: User = Depends(authenticate)):
+    async def threads(
+        mode: Literal["advisor", "chat"] | None = None, user: User = Depends(authenticate)
+    ):
         return service.store.list(user.id, mode)
 
     @app.get("/api/chat/threads/{thread_id}")
@@ -165,8 +181,12 @@ def create_app(service: Service | None = None) -> FastAPI:
         if found is None:
             raise HTTPException(404, "Nie ma takiej rozmowy.")
         graph = await service.get_graph()
-        state = await graph.aget_state({"configurable": {"thread_id": thread_key(user.id, thread_id)}})
-        messages, suggestions = history(state.values.get("messages", []), await service.favorites(user))
+        state = await graph.aget_state(
+            {"configurable": {"thread_id": thread_key(user.id, thread_id)}}
+        )
+        messages, suggestions = history(
+            state.values.get("messages", []), await service.favorites(user)
+        )
         return {**found, "messages": messages, "suggestions": suggestions}
 
     @app.delete("/api/chat/threads/{thread_id}", status_code=204)

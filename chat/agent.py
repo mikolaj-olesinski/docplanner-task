@@ -44,9 +44,11 @@ about taste, never as hard filters unless asked. If they have none, say so and s
 - If the user asks about anything other than these flats, politely say you can only help with the offers."""
 
 MODES = {
-    "chat": COMMON + "\n\nMode: conversation. Answer the question directly, picking the tools you need (search, compare, "
+    "chat": COMMON
+    + "\n\nMode: conversation. Answer the question directly, picking the tools you need (search, compare, "
     "similar offers, market statistics). Offer a sensible next step in one line.",
-    "advisor": COMMON + "\n\nMode: advisor. Interview the user to find a flat, one question per message, in this order, "
+    "advisor": COMMON
+    + "\n\nMode: advisor. Interview the user to find a flat, one question per message, in this order, "
     "skipping what they already told you: 1) maximum budget, 2) number of rooms, 3) district (check get_filters for the exact "
     "names), 4) must-haves (balcony, parking, elevator), 5) maximum monthly fee. After each answer call set_profile. A "
     "'pomiń' or 'obojętne' answer means no limit. Always end with the options line, including 'pomiń'. When you "
@@ -66,14 +68,35 @@ class ChatState(MessagesState):
 def set_profile(
     state: Annotated[dict, InjectedState],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    max_price: int | None = None, min_rooms: int | None = None, district: str | None = None,
-    balcony: bool | None = None, parking: bool | None = None, elevator: bool | None = None, max_fee: int | None = None,
+    max_price: int | None = None,
+    min_rooms: int | None = None,
+    district: str | None = None,
+    balcony: bool | None = None,
+    parking: bool | None = None,
+    elevator: bool | None = None,
+    max_fee: int | None = None,
 ) -> Command:
     """Save what the user said they want. Pass only the fields they just stated."""
-    given = {k: v for k, v in dict(max_price=max_price, min_rooms=min_rooms, district=district, balcony=balcony,
-                                    parking=parking, elevator=elevator, max_fee=max_fee).items() if v is not None}
+    given = {
+        k: v
+        for k, v in dict(
+            max_price=max_price,
+            min_rooms=min_rooms,
+            district=district,
+            balcony=balcony,
+            parking=parking,
+            elevator=elevator,
+            max_fee=max_fee,
+        ).items()
+        if v is not None
+    }
     profile = {**(state.get("profile") or {}), **given}
-    return Command(update={"profile": profile, "messages": [ToolMessage(json.dumps(profile), tool_call_id=tool_call_id)]})
+    return Command(
+        update={
+            "profile": profile,
+            "messages": [ToolMessage(json.dumps(profile), tool_call_id=tool_call_id)],
+        }
+    )
 
 
 LOCAL_TOOLS = [set_profile]
@@ -82,14 +105,19 @@ LOCAL_TOOLS = [set_profile]
 def profile_text(profile: dict | None) -> str:
     if not profile:
         return ""
-    return "\n\nWhat the user wants so far (pass these to search_listings): " + json.dumps(profile, ensure_ascii=False)
+    return "\n\nWhat the user wants so far (pass these to search_listings): " + json.dumps(
+        profile, ensure_ascii=False
+    )
 
 
 def favorites_text(favorites: list | None) -> str:
     if not favorites:
         return "\n\nThe visitor has no favorites saved yet."
-    shown = "; ".join(f"[#{f['id']}] {f.get('title')} ({f.get('district') or 'brak dzielnicy'}, {f.get('price_pln')} PLN, "
-                      f"{f.get('area_m2')} m², {f.get('rooms')} pok.)" for f in favorites[:10])
+    shown = "; ".join(
+        f"[#{f['id']}] {f.get('title')} ({f.get('district') or 'brak dzielnicy'}, {f.get('price_pln')} PLN, "
+        f"{f.get('area_m2')} m², {f.get('rooms')} pok.)"
+        for f in favorites[:10]
+    )
     more = f" and {len(favorites) - 10} more" if len(favorites) > 10 else ""
     return f"\n\nThe visitor's favorites ({len(favorites)}): {shown}{more}. Use them to personalise answers."
 
@@ -105,8 +133,11 @@ def close_open_calls(messages: list) -> list:
     for m in messages:
         fixed.append(m)
         if isinstance(m, AIMessage):
-            fixed += [ToolMessage("The call was interrupted.", tool_call_id=c["id"], name=c["name"])
-                      for c in m.tool_calls if c["id"] not in answered]
+            fixed += [
+                ToolMessage("The call was interrupted.", tool_call_id=c["id"], name=c["name"])
+                for c in m.tool_calls
+                if c["id"] not in answered
+            ]
     return fixed
 
 
@@ -115,10 +146,22 @@ def build_graph(model, mcp_tools, checkpointer):
     bound = model.bind_tools(tools)
 
     async def agent(state: ChatState):
-        history = trim_messages(state["messages"], strategy="last", token_counter=len, max_tokens=MAX_HISTORY,
-                                start_on="human", include_system=False)
-        system = MODES.get(state.get("mode"), MODES["chat"]) + profile_text(state.get("profile")) + favorites_text(state.get("favorites"))
-        return {"messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]}
+        history = trim_messages(
+            state["messages"],
+            strategy="last",
+            token_counter=len,
+            max_tokens=MAX_HISTORY,
+            start_on="human",
+            include_system=False,
+        )
+        system = (
+            MODES.get(state.get("mode"), MODES["chat"])
+            + profile_text(state.get("profile"))
+            + favorites_text(state.get("favorites"))
+        )
+        return {
+            "messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]
+        }
 
     def route(state: ChatState) -> Literal["tools", "__end__"]:
         last = state["messages"][-1]
@@ -136,8 +179,15 @@ def build_graph(model, mcp_tools, checkpointer):
 def make_model():
     from langchain_openai import ChatOpenAI
 
-    return ChatOpenAI(model=MODEL_ALIAS, base_url=os.environ.get("LITELLM_URL", "http://litellm:4000/v1"),
-                      api_key=os.environ["LITELLM_MASTER_KEY"], streaming=True, max_tokens=900, timeout=60, max_retries=1)
+    return ChatOpenAI(
+        model=MODEL_ALIAS,
+        base_url=os.environ.get("LITELLM_URL", "http://litellm:4000/v1"),
+        api_key=os.environ["LITELLM_MASTER_KEY"],
+        streaming=True,
+        max_tokens=900,
+        timeout=60,
+        max_retries=1,
+    )
 
 
 CITATION = re.compile(r"\[#(\d+)\]")
@@ -206,7 +256,9 @@ class OptionsFilter:
         tail, self.pending = self.pending, ""
         self.visible += tail
         found = OPTIONS.search(self.hidden)
-        options = [o.strip()[:60] for o in found.group(1).split("|") if o.strip()][:5] if found else []
+        options = (
+            [o.strip()[:60] for o in found.group(1).split("|") if o.strip()][:5] if found else []
+        )
         return tail, options
 
 
@@ -243,7 +295,9 @@ def history(messages: list, favorites: list | None = None) -> tuple[list[dict], 
             _, suggestions = filtered.finish()
             text = filtered.visible.strip()
             cited = list(dict.fromkeys(int(i) for i in CITATION.findall(text)))
-            shown.append({"role": "assistant", "text": text, "cited": [seen[i] for i in cited if i in seen]})
+            shown.append(
+                {"role": "assistant", "text": text, "cited": [seen[i] for i in cited if i in seen]}
+            )
     return shown, suggestions
 
 
@@ -254,10 +308,16 @@ async def run_chat(graph, thread_id: str, message: str, mode: str, favorites: li
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
     inputs = {"messages": [("user", message)], "mode": mode, "favorites": favorites or []}
     try:
-        async for kind, payload in graph.astream(inputs, config, stream_mode=["messages", "updates"]):
+        async for kind, payload in graph.astream(
+            inputs, config, stream_mode=["messages", "updates"]
+        ):
             if kind == "messages":
                 chunk, meta = payload
-                if meta.get("langgraph_node") == "agent" and isinstance(chunk.content, str) and chunk.content:
+                if (
+                    meta.get("langgraph_node") == "agent"
+                    and isinstance(chunk.content, str)
+                    and chunk.content
+                ):
                     text = shown.feed(chunk.content)
                     if text:
                         yield "token", {"text": text}
@@ -280,8 +340,20 @@ async def run_chat(graph, thread_id: str, message: str, mode: str, favorites: li
     except Exception as e:  # the stream must end cleanly whatever the model or a tool did
         LOGGER.exception("chat turn failed")
         name = type(e).__name__
-        yield "error", {"message": "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej." if name == "GraphRecursionError"
-                        else "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."}
+        yield (
+            "error",
+            {
+                "message": "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej."
+                if name == "GraphRecursionError"
+                else "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
+            },
+        )
         return
     cited = list(dict.fromkeys(int(i) for i in CITATION.findall(shown.visible)))
-    yield "citations", {"listings": [seen[i] for i in cited if i in seen], "unverified": [i for i in cited if i not in seen]}
+    yield (
+        "citations",
+        {
+            "listings": [seen[i] for i in cited if i in seen],
+            "unverified": [i for i in cited if i not in seen],
+        },
+    )

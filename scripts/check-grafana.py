@@ -17,7 +17,9 @@ class Grafana:
 
     def request(self, path, payload=None):
         data = None if payload is None else json.dumps(payload).encode()
-        with urlopen(Request(f"{self.url}{path}", data=data, headers=self.headers), timeout=10) as response:
+        with urlopen(
+            Request(f"{self.url}{path}", data=data, headers=self.headers), timeout=10
+        ) as response:
             return json.load(response)
 
     def panels(self, uid, time_from="now-24h"):
@@ -47,15 +49,21 @@ class Grafana:
 def check_imports(grafana):
     results = grafana.panels("listings-imports")
     metrics = ("Fetched", "Saved", "Rejected", "Succeeded", "Failed")
-    totals = {row["Source"]: tuple(row[m] for m in metrics) for row in results["Import totals by source"]}
+    totals = {
+        row["Source"]: tuple(row[m] for m in metrics) for row in results["Import totals by source"]
+    }
     assert totals == {"olx": (2, 2, 0, 1, 0), "otodom": (6, 4, 2, 2, 1)}, totals
 
-    runs = Counter((row["Source"], row["Status"], row["Attempts"]) for row in results["Recent import runs"])
-    assert runs == Counter({
-        ("otodom", "succeeded", 1): 2,
-        ("olx", "succeeded", 2): 1,
-        ("otodom", "failed", 3): 1,
-    }), runs
+    runs = Counter(
+        (row["Source"], row["Status"], row["Attempts"]) for row in results["Recent import runs"]
+    )
+    assert runs == Counter(
+        {
+            ("otodom", "succeeded", 1): 2,
+            ("olx", "succeeded", 2): 1,
+            ("otodom", "failed", 3): 1,
+        }
+    ), runs
 
     workers = {row["Worker"]: row["Runs"] for row in results["Runs by worker"]}
     assert workers == {"celery@worker-olx": 1, "celery@worker-otodom": 3}, workers
@@ -65,7 +73,9 @@ def check_data(grafana):
     results = grafana.panels("listings-data")
     assert results["Listings"][0]["Listings"] == 4, results["Listings"]
     assert results["Cross-listed pairs"][0]["Pairs"] == 1, results["Cross-listed pairs"]
-    coverage = {row["Source"]: row["Listings"] for row in results["Listings and field coverage by source"]}
+    coverage = {
+        row["Source"]: row["Listings"] for row in results["Listings and field coverage by source"]
+    }
     assert coverage == {"olx": 2, "otodom": 2}, coverage
     # Tests import offline, so photo URLs are recorded but no file is stored.
     assert results["Photos stored"][0]["Photos"] == 0, results["Photos stored"]
@@ -91,4 +101,6 @@ if __name__ == "__main__":
     check_imports(grafana)
     check_data(grafana)
     check_queues(grafana)
-    print("Grafana shows both sources and workers, retries, the terminal failure, data coverage, and queue consumers.")
+    print(
+        "Grafana shows both sources and workers, retries, the terminal failure, data coverage, and queue consumers."
+    )

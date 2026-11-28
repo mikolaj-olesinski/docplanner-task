@@ -3,7 +3,6 @@
 import os
 
 import httpx
-
 from identity import COOKIE
 
 BASE_URL = os.environ.get("LISTINGS_API_URL", "http://host.docker.internal:5080")

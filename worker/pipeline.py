@@ -1,18 +1,16 @@
 import argparse
+import json
 import logging
 import os
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 import mysql.connector
+import photos
 from celery import Celery
 from celery.exceptions import Reject
 from kombu import Exchange, Queue
 from mysql.connector import errorcode
-
-import json
-from datetime import datetime, timezone
-
-import photos
 from sources import SOURCES, read_source
 from web import SourceUnavailable
 
@@ -95,9 +93,23 @@ def database():
 
 
 LISTING_COLUMNS = (
-    "external_id", "url", "title", "description", "city", "district", "latitude", "longitude",
-    "price_pln", "price_per_m2_pln", "area_m2", "rooms", "floor", "market", "advertiser_type",
-    "cross_listing_ref", "published_at",
+    "external_id",
+    "url",
+    "title",
+    "description",
+    "city",
+    "district",
+    "latitude",
+    "longitude",
+    "price_pln",
+    "price_per_m2_pln",
+    "area_m2",
+    "rooms",
+    "floor",
+    "market",
+    "advertiser_type",
+    "cross_listing_ref",
+    "published_at",
 )
 UPSERT_LISTING = f"""
     INSERT INTO listings (source, {", ".join(LISTING_COLUMNS)}, source_fields, last_run_id)
@@ -114,9 +126,13 @@ def listing_row(source, run_id, listing):
     return (source, *values, json.dumps(listing.source_fields, ensure_ascii=False), run_id)
 
 
-def store_run(run_id, source, attempts, batch=None, error=None, worker=None, started_at=None, photo_map=None):
+def store_run(
+    run_id, source, attempts, batch=None, error=None, worker=None, started_at=None, photo_map=None
+):
     photo_map = photo_map or {}
-    photos_saved = sum(photo.local_path is not None for items in photo_map.values() for photo in items)
+    photos_saved = sum(
+        photo.local_path is not None for items in photo_map.values() for photo in items
+    )
     fetched = batch.fetched if batch else 0
     saved = len(batch.listings) if batch else 0
     rejected = batch.rejected if batch else 0
@@ -131,8 +147,19 @@ def store_run(run_id, source, attempts, batch=None, error=None, worker=None, sta
                      error_message, worker, started_at)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (run_id, source, status, attempts, fetched, saved, rejected, photos_saved,
-                 error, worker, started_at),
+                (
+                    run_id,
+                    source,
+                    status,
+                    attempts,
+                    fetched,
+                    saved,
+                    rejected,
+                    photos_saved,
+                    error,
+                    worker,
+                    started_at,
+                ),
             )
         except mysql.connector.IntegrityError as exc:
             if exc.errno != errorcode.ER_DUP_ENTRY:
@@ -141,7 +168,9 @@ def store_run(run_id, source, attempts, batch=None, error=None, worker=None, sta
             return cursor.fetchone()[0]
 
         if saved:
-            cursor.executemany(UPSERT_LISTING, [listing_row(source, run_id, item) for item in batch.listings])
+            cursor.executemany(
+                UPSERT_LISTING, [listing_row(source, run_id, item) for item in batch.listings]
+            )
             replace_photos(cursor, source, photo_map)
         connection.commit()
     return status
@@ -163,7 +192,13 @@ def replace_photos(cursor, source, photo_map):
         tuple(listing_ids.values()),
     )
     rows = [
-        (listing_ids[external_id], photo.position, photo.source_url, photo.local_path, photo.size_bytes)
+        (
+            listing_ids[external_id],
+            photo.position,
+            photo.source_url,
+            photo.local_path,
+            photo.size_bytes,
+        )
         for external_id, items in photo_map.items()
         for photo in items
     ]
@@ -185,16 +220,25 @@ def replace_photos(cursor, source, photo_map):
 )
 def import_source(self, source, fail_attempts=0, offline=False):
     attempt = self.request.retries + 1
-    started_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    started_at = datetime.now(UTC).replace(tzinfo=None)
     try:
         if attempt <= fail_attempts:
             raise SourceUnavailable("Simulated source outage")
         batch = read_source(source, offline)
         # Photos are fetched before the database transaction, so the transaction stays short.
-        fetch_photos = photos.without_download if offline else lambda item: photos.download(source, item)
+        fetch_photos = (
+            photos.without_download if offline else lambda item: photos.download(source, item)
+        )
         photo_map = {item.external_id: fetch_photos(item) for item in batch.listings}
-        store_run(self.request.id, source, attempt, batch=batch, worker=self.request.hostname,
-                  started_at=started_at, photo_map=photo_map)
+        store_run(
+            self.request.id,
+            source,
+            attempt,
+            batch=batch,
+            worker=self.request.hostname,
+            started_at=started_at,
+            photo_map=photo_map,
+        )
         if not offline:
             request_enrichment()
     except (SourceUnavailable, mysql.connector.Error) as exc:
@@ -204,10 +248,18 @@ def import_source(self, source, fail_attempts=0, offline=False):
         if retryable and self.request.retries < self.max_retries:
             # Name the queue explicitly: a retry would otherwise go to the default queue.
             queue = SOURCES[source].queue
-            raise self.retry(exc=exc, countdown=2 * attempt, queue=queue, routing_key=queue) from exc
+            raise self.retry(
+                exc=exc, countdown=2 * attempt, queue=queue, routing_key=queue
+            ) from exc
         try:
-            status = store_run(self.request.id, source, attempt, error=str(exc)[:255],
-                               worker=self.request.hostname, started_at=started_at)
+            status = store_run(
+                self.request.id,
+                source,
+                attempt,
+                error=str(exc)[:255],
+                worker=self.request.hostname,
+                started_at=started_at,
+            )
         except mysql.connector.Error:
             logging.getLogger(__name__).exception("Could not record terminal import failure")
         else:
@@ -238,8 +290,12 @@ def enqueue(source, fail_attempts=0, offline=False, queue=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Queue a listings import for one or more sources.")
     parser.add_argument("sources", nargs="+", choices=[*SOURCES, "all"])
-    parser.add_argument("--offline", action="store_true", help="read synthetic fixtures instead of the live site")
-    parser.add_argument("--fail-attempts", type=int, choices=range(4), default=0, help="simulate source outages")
+    parser.add_argument(
+        "--offline", action="store_true", help="read synthetic fixtures instead of the live site"
+    )
+    parser.add_argument(
+        "--fail-attempts", type=int, choices=range(4), default=0, help="simulate source outages"
+    )
     args = parser.parse_args()
     names = list(SOURCES) if "all" in args.sources else list(dict.fromkeys(args.sources))
     for name in names:

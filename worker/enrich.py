@@ -12,12 +12,11 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
-
 from pipeline import ENRICH_QUEUE, ENRICH_TASK, app, database
+from pydantic import BaseModel, Field
 
 LOGGER = logging.getLogger(__name__)
 MODEL_ALIAS = "listings-llm"
@@ -48,8 +47,12 @@ class Highlight(BaseModel):
 
 
 class Extraction(BaseModel):
-    headings: list[int] = Field(default_factory=list, description="Numbers of lines that are section headings")
-    bullets: list[int] = Field(default_factory=list, description="Numbers of lines that are items of an enumeration")
+    headings: list[int] = Field(
+        default_factory=list, description="Numbers of lines that are section headings"
+    )
+    bullets: list[int] = Field(
+        default_factory=list, description="Numbers of lines that are items of an enumeration"
+    )
     balcony: bool | None = None
     parking: bool | None = None
     elevator: bool | None = None
@@ -147,8 +150,12 @@ def build_chain():
         # DeepSeek defaults to thinking mode, which rejects a forced tool choice and costs tokens we do not need here.
         extra_body={"thinking": {"type": "disabled"}},
     )
-    prompt = ChatPromptTemplate.from_messages([("system", SYSTEM_PROMPT), ("human", "Title: {title}\n\nDescription:\n{description}")])
-    return prompt | model.with_structured_output(Extraction, method="function_calling", include_raw=True)
+    prompt = ChatPromptTemplate.from_messages(
+        [("system", SYSTEM_PROMPT), ("human", "Title: {title}\n\nDescription:\n{description}")]
+    )
+    return prompt | model.with_structured_output(
+        Extraction, method="function_calling", include_raw=True
+    )
 
 
 def extract(chain, listing_id, title, description):
@@ -164,10 +171,17 @@ def extract(chain, listing_id, title, description):
                 break
         if parsed is None:
             reply = str(getattr(result["raw"], "content", ""))[:120]
-            raise ValueError(f"Model output did not match the schema: {result.get('parsing_error')} {reply!r}")
+            raise ValueError(
+                f"Model output did not match the schema: {result.get('parsing_error')} {reply!r}"
+            )
         usage = getattr(result["raw"], "usage_metadata", None) or {}
-        outcome = Outcome(listing_id, digest, parsed, prompt_tokens=usage.get("input_tokens", 0),
-                          completion_tokens=usage.get("output_tokens", 0))
+        outcome = Outcome(
+            listing_id,
+            digest,
+            parsed,
+            prompt_tokens=usage.get("input_tokens", 0),
+            completion_tokens=usage.get("output_tokens", 0),
+        )
         outcome.markdown = render_markdown(units, set(parsed.headings), set(parsed.bullets))
         return outcome
     except Exception as exc:  # One bad offer must not stop the batch.
@@ -191,13 +205,39 @@ UPSERT = """
 def enrichment_row(outcome, model):
     found = outcome.extraction
     if found is None:
-        return (outcome.listing_id, outcome.source_hash, "failed", model, None, None, None, None, None, None, None,
-                outcome.error, 0, 0)
+        return (
+            outcome.listing_id,
+            outcome.source_hash,
+            "failed",
+            model,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            outcome.error,
+            0,
+            0,
+        )
     highlights = json.dumps([item.model_dump() for item in found.highlights], ensure_ascii=False)
-    return (outcome.listing_id, outcome.source_hash, "succeeded", model,
-            outcome.markdown,
-            found.balcony, found.parking, found.elevator, found.monthly_fee_pln, found.property_condition,
-            highlights, None, outcome.prompt_tokens, outcome.completion_tokens)
+    return (
+        outcome.listing_id,
+        outcome.source_hash,
+        "succeeded",
+        model,
+        outcome.markdown,
+        found.balcony,
+        found.parking,
+        found.elevator,
+        found.monthly_fee_pln,
+        found.property_condition,
+        highlights,
+        None,
+        outcome.prompt_tokens,
+        outcome.completion_tokens,
+    )
 
 
 def pending(cursor, limit=None):
@@ -216,7 +256,7 @@ def pending(cursor, limit=None):
 
 def run(run_id, chain=None, limit=None, model=None):
     """Enrich every pending offer and record the run. Returns the counts."""
-    started_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    started_at = datetime.now(UTC).replace(tzinfo=None)
     model = model or os.environ.get("LITELLM_MODEL", MODEL_ALIAS)
     with database() as connection, connection.cursor() as cursor:
         work = pending(cursor, limit)
@@ -250,10 +290,14 @@ def enrich_pending(self, limit=None):
 
 def enqueue(limit=None):
     with app.producer_or_acquire() as producer:
-        return enrich_pending.apply_async(args=(limit,), queue=ENRICH_QUEUE, routing_key=ENRICH_QUEUE, producer=producer).id
+        return enrich_pending.apply_async(
+            args=(limit,), queue=ENRICH_QUEUE, routing_key=ENRICH_QUEUE, producer=producer
+        ).id
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Queue enrichment of offers that are new or changed.")
+    parser = argparse.ArgumentParser(
+        description="Queue enrichment of offers that are new or changed."
+    )
     parser.add_argument("--limit", type=int, help="process at most this many offers")
     print(enqueue(parser.parse_args().limit or None))

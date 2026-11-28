@@ -18,7 +18,9 @@ def search_slugs(pages):
         data = next_data(get(SEARCH_URL.format(page=page)))
         items = data["props"]["pageProps"]["data"]["searchAds"]["items"]
         # Developer projects ("INVESTMENT") group many units without one price or area.
-        slugs.extend(item["slug"] for item in items if item.get("slug") and item.get("estate") == "FLAT")
+        slugs.extend(
+            item["slug"] for item in items if item.get("slug") and item.get("estate") == "FLAT"
+        )
     return list(dict.fromkeys(slugs))
 
 
@@ -59,8 +61,12 @@ def parse_offer(ad):
         rooms=rooms(characteristics.get("rooms_num")),
         floor=floor(characteristics.get("floor_no")),
         market=market(ad.get("market") or characteristics.get("market")),
-        advertiser_type=ad.get("advertiserType") if ad.get("advertiserType") in ("private", "business") else None,
-        cross_listing_ref=f"{cross_source}:{ad['externalId']}" if cross_source and ad.get("externalId") else None,
+        advertiser_type=ad.get("advertiserType")
+        if ad.get("advertiserType") in ("private", "business")
+        else None,
+        cross_listing_ref=f"{cross_source}:{ad['externalId']}"
+        if cross_source and ad.get("externalId")
+        else None,
         published_at=timestamp(ad.get("createdAt")),
         photo_urls=photo_urls(image.get("url") for image in ad.get("images") or []),
         source_fields={

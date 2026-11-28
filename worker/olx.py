@@ -30,7 +30,7 @@ def parse_offer(ad):
     params = {param["key"]: param.get("normalizedValue") for param in ad.get("params", [])}
     location = ad.get("location") or {}
     coordinates = ad.get("map") or {}
-    price = ((ad.get("price") or {}).get("regularPrice") or {})
+    price = (ad.get("price") or {}).get("regularPrice") or {}
     return Listing(
         external_id=external_id,
         url=url,
