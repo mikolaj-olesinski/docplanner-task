@@ -1,0 +1,55 @@
+# Next steps
+
+What is planned after the current prototype. Nothing below is implemented yet; the first four items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
+
+## 1. More facts extracted from descriptions with an LLM
+
+The structured fields cover price, area, rooms, floor, and market. The description holds more: balcony, garage or parking space, elevator, storage room, heating, year of construction, condition, furnished or not, pets allowed.
+
+- A job reads each description and returns a fixed JSON object with these facts. Each fact is true, false, or unknown, so unknown never turns into false.
+- The result goes into a separate table (or JSON column) with the model name and the prompt version, so a better model or prompt can re-run the extraction without losing the earlier result.
+- The facts become API filters and filter controls in the UI.
+- Check: compare the extracted values with a hand-labelled sample of about 30 offers before relying on them.
+
+## 2. Better extraction
+
+Fixes for known problems in the source data:
+
+- Resolve conflicts between the title and the structured fields (for example 48.89 m² in the title and 44.47 m² in the area field) and keep both values visible.
+- Normalize the district and street names that the portals write in different ways.
+- Detect duplicate offers beyond the `cross_listing_ref` that the portals provide.
+
+## 3. Cleaner descriptions
+
+Advertiser text is often in capitals, repeats the title, or contains boilerplate. An LLM step would produce a short summary and a cleaned description for display. The original text stays in the database and remains the input for extraction and search.
+
+## 4. Search by keywords and natural language
+
+Free-text search (`q`) exists. No keyword or tag feature exists yet. Two additions:
+
+- Tags per offer, taken from the extracted facts (`garage`, `balcony`, `elevator`), shown on cards and used as filters.
+- A query box that turns a sentence such as "two rooms near the center with a balcony under 700k" into API filters through the gateway. The API keeps validating the filters, so the model cannot send anything the endpoint does not accept.
+
+## 5. Map
+
+Coordinates are stored (`latitude`, `longitude`) and the detail response returns them; the list response does not. Planned work:
+
+- Add coordinates to the list response and add a bounding-box filter to the API.
+- A map view next to the list, with a marker per offer and a map position that matches the filters.
+- A small map on the detail page.
+- Measure how many offers lack coordinates; they stay in the list but have no marker.
+
+## 6. AI chat
+
+A chat that answers questions about the offers in the database ("which flat has the lowest price per m² in Podgórze?").
+
+- The model gets tools that call the existing listings API and does not write SQL.
+- Answers cite offers by ID and link to them.
+- Messages go through LiteLLM, which already keeps message logging off.
+- It needs limits on tokens and rate before it is shown to anyone else.
+
+## Operations
+
+- Run the API as a Compose service with a read-only database account and the photo volume mounted read-only.
+- Schedule imports, for example one job per source per day.
+- Track LLM cost and failures on a Grafana dashboard.

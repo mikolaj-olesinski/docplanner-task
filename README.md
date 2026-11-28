@@ -39,6 +39,15 @@ scripts/import.sh   # import both sources by hand, about 2 minutes
 
 See [the infrastructure guide](docs/infrastructure.md) for the architecture, data model, tests, and dashboards, and [data sources](docs/data-sources.md) for why Otodom and OLX were chosen and how their data is used.
 
+## Documentation
+
+- [Architecture](docs/architecture.md): components, import flow, read flow, data rules.
+- [Infrastructure](docs/infrastructure.md): queues, workers, database schema, photos, dashboards, LiteLLM, tests.
+- [API](docs/api.md): endpoints, query parameters, contract rules.
+- [Frontend](docs/frontend.md): pages, URL state, run and tests.
+- [Data sources](docs/data-sources.md): why Otodom and OLX, conditions of use.
+- [Next steps](docs/roadmap.md): planned LLM extraction, map, keywords, and AI chat.
+
 ## Repository
 
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.
