@@ -22,6 +22,7 @@ from pipeline import ENRICH_QUEUE, ENRICH_TASK, app, database
 LOGGER = logging.getLogger(__name__)
 MODEL_ALIAS = "listings-llm"
 THREADS = 4
+ATTEMPTS = 2
 # Only this much of a description is sent to the model; the rest is shown as plain paragraphs.
 MAX_CHARS = 6000
 
@@ -155,10 +156,15 @@ def extract(chain, listing_id, title, description):
     digest = source_hash(title, description)
     try:
         units = split_units(description)
-        result = chain.invoke({"title": title, "description": numbered(units)})
-        parsed = result["parsed"]
+        # Now and then the model answers in prose and makes no tool call. A second try usually works.
+        for _attempt in range(ATTEMPTS):
+            result = chain.invoke({"title": title, "description": numbered(units)})
+            parsed = result["parsed"]
+            if parsed is not None:
+                break
         if parsed is None:
-            raise ValueError(f"Model output did not match the schema: {result.get('parsing_error')}")
+            reply = str(getattr(result["raw"], "content", ""))[:120]
+            raise ValueError(f"Model output did not match the schema: {result.get('parsing_error')} {reply!r}")
         usage = getattr(result["raw"], "usage_metadata", None) or {}
         outcome = Outcome(listing_id, digest, parsed, prompt_tokens=usage.get("input_tokens", 0),
                           completion_tokens=usage.get("output_tokens", 0))

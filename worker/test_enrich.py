@@ -78,6 +78,16 @@ class ExtractTests(unittest.TestCase):
     def test_unparsable_output_is_a_failure(self):
         self.assertIsNone(extract(FakeChain(parsed=None), 1, "Flat", ORIGINAL).extraction)
 
+    def test_a_prose_answer_is_retried_once(self):
+        class Flaky(FakeChain):
+            def invoke(self, inputs):
+                self.calls = getattr(self, "calls", 0) + 1
+                return {"raw": FakeMessage(), "parsed": None if self.calls == 1 else self.parsed, "parsing_error": None}
+
+        chain = Flaky(Extraction(balcony=True))
+        self.assertTrue(extract(chain, 1, "Flat", ORIGINAL).extraction.balcony)
+        self.assertEqual(chain.calls, 2)
+
     def test_schema_rejects_unknown_condition_and_negative_fee(self):
         with self.assertRaises(ValueError):
             Extraction(property_condition="great")
