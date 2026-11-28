@@ -30,6 +30,7 @@ through your tools. Rules:
 knowledge about a specific flat. If the tools return nothing, say that the database has no such offer.
 - A fact that is null means the advertiser's text does not say; say "brak informacji", never "nie".
 - Mention an offer as [#id] (for example [#12]) next to its title. Only use ids that appeared in tool results.
+- Do not write any text before calling a tool; write your answer after the tool results arrive.
 - Prices are PLN. Write short answers. Answer in the user's language, Polish by default.
 - Ask at most ONE short follow-up question at a time, and only when it helps (too many matches, unclear wish). After two \
 questions, show results anyway.
@@ -83,6 +84,22 @@ def profile_text(profile: dict | None) -> str:
     return "\n\nWhat the user wants so far (pass these to search_listings): " + json.dumps(profile, ensure_ascii=False)
 
 
+def close_open_calls(messages: list) -> list:
+    """Give every tool call that never got an answer a placeholder result.
+
+    A turn can stop half way (the browser left, a tool crashed). Providers reject a history in which a tool call has no
+    result, which would break the conversation for good, so the gap is closed before each model call.
+    """
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    fixed = []
+    for m in messages:
+        fixed.append(m)
+        if isinstance(m, AIMessage):
+            fixed += [ToolMessage("The call was interrupted.", tool_call_id=c["id"], name=c["name"])
+                      for c in m.tool_calls if c["id"] not in answered]
+    return fixed
+
+
 def build_graph(model, mcp_tools, checkpointer):
     tools = [*mcp_tools, *LOCAL_TOOLS]
     bound = model.bind_tools(tools)
@@ -91,7 +108,7 @@ def build_graph(model, mcp_tools, checkpointer):
         history = trim_messages(state["messages"], strategy="last", token_counter=len, max_tokens=MAX_HISTORY,
                                 start_on="human", include_system=False)
         system = MODES.get(state.get("mode"), MODES["chat"]) + profile_text(state.get("profile"))
-        return {"messages": [await bound.ainvoke([SystemMessage(system), *history])]}
+        return {"messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]}
 
     def route(state: ChatState) -> Literal["tools", "__end__"]:
         last = state["messages"][-1]
@@ -139,10 +156,17 @@ def collect_offers(payload, found: dict) -> None:
             collect_offers(value, found)
 
 
+def update_messages(payload: dict):
+    """Messages inside one "updates" chunk. Several tool calls in one step make a node return a list of updates."""
+    for update in payload.values():
+        for part in update if isinstance(update, list) else [update]:
+            yield from (part or {}).get("messages", [])
+
+
 async def run_chat(graph, thread_id: str, message: str, mode: str):
     """Yield (event, data) pairs: token, tool, suggestions, citations, error. The graph keeps the conversation per thread."""
     seen: dict[int, dict] = {}
-    answer = ""
+    answer, spoke, last_id = "", False, None
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
     inputs = {"messages": [("user", message)], "mode": mode}
     try:
@@ -150,19 +174,21 @@ async def run_chat(graph, thread_id: str, message: str, mode: str):
             if kind == "messages":
                 chunk, meta = payload
                 if meta.get("langgraph_node") == "agent" and isinstance(chunk.content, str) and chunk.content:
+                    if spoke and chunk.id != last_id:  # a new model call starts: do not glue it to the previous text
+                        yield "token", {"text": "\n\n"}
+                    spoke, last_id = True, chunk.id
                     yield "token", {"text": chunk.content}
                 continue
-            for update in payload.values():
-                for msg in (update or {}).get("messages", []):
-                    if isinstance(msg, AIMessage):
-                        answer = msg.text if not msg.tool_calls else answer
-                        for call in msg.tool_calls:
-                            if call["name"] == "suggest_replies":
-                                yield "suggestions", {"options": [str(o) for o in call["args"].get("options", [])][:5]}
-                            else:
-                                yield "tool", {"name": call["name"]}
-                    elif isinstance(msg, ToolMessage):
-                        collect_offers(tool_payload(msg), seen)
+            for msg in update_messages(payload):
+                if isinstance(msg, AIMessage):
+                    answer = msg.text if not msg.tool_calls else answer
+                    for call in msg.tool_calls:
+                        if call["name"] == "suggest_replies":
+                            yield "suggestions", {"options": [str(o) for o in call["args"].get("options", [])][:5]}
+                        else:
+                            yield "tool", {"name": call["name"]}
+                elif isinstance(msg, ToolMessage):
+                    collect_offers(tool_payload(msg), seen)
     except Exception as e:  # the stream must end cleanly whatever the model or a tool did
         LOGGER.exception("chat turn failed")
         name = type(e).__name__

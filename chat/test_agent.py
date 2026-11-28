@@ -93,6 +93,40 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         events = await collect(graph)
         self.assertEqual([e for e, _ in events], ["error"])
 
+    async def test_several_tool_calls_in_one_step_do_not_break_the_turn(self):
+        calls = AIMessage(content="", tool_calls=[
+            {"name": "set_profile", "args": {"max_price": 700000}, "id": "a"},
+            {"name": "search_listings", "args": {}, "id": "b"},
+            {"name": "suggest_replies", "args": {"options": ["tak"]}, "id": "c"},
+        ])
+        _, graph = make_graph([calls, AIMessage(content="Mam [#12].")])
+        events = await collect(graph, mode="advisor")
+        self.assertNotIn("error", [e for e, _ in events])
+        self.assertEqual([x["id"] for x in events[-1][1]["listings"]], [12])
+        self.assertIn(("suggestions", {"options": ["tak"]}), events)
+
+    async def test_a_thread_left_with_an_unanswered_tool_call_still_works(self):
+        model, graph = make_graph([AIMessage(content="Dalej.")])
+        config = {"configurable": {"thread_id": "t-broken"}}
+        await graph.aupdate_state(config, {"messages": [("user", "hej"), call("search_listings", {}, "lost")]})
+        events = await collect(graph, message="jeszcze raz", thread="t-broken")
+        self.assertNotIn("error", [e for e, _ in events])
+        sent = model.calls[0]
+        self.assertEqual([m.type for m in sent[1:]], ["human", "ai", "tool", "human"])  # the gap was closed
+
+    async def test_text_of_two_model_calls_is_not_glued_together(self):
+        class Streaming(ScriptedModel):
+            def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+                from langchain_core.messages import AIMessageChunk
+                from langchain_core.outputs import ChatGenerationChunk
+                message = self.script.pop(0)
+                yield ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_calls=message.tool_calls,
+                                                                 tool_call_chunks=[{"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i} for i, c in enumerate(message.tool_calls)]))
+        graph = agent.build_graph(Streaming(script=[AIMessage(content="Szukam.", tool_calls=[{"name": "search_listings", "args": {}, "id": "x"}]),
+                                                    AIMessage(content="Wynik.")], calls=[]), [search_listings], InMemorySaver())
+        text = "".join(d["text"] for e, d in await collect(graph) if e == "token")
+        self.assertEqual(text, "Szukam.\n\nWynik.")
+
     def test_tool_payload_accepts_text_blocks(self):
         message = ToolMessage(content=[{"type": "text", "text": '{"id": 1, "title": "x"}'}], tool_call_id="1")
         found = {}

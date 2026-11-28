@@ -41,6 +41,7 @@ One LangGraph graph: `agent → tools → agent … → answer`, with `InMemoryS
 - `mode` is part of the state and only changes the system prompt. *Advisor* asks one question per message (budget, rooms, district, must-haves, fee), saves each answer with `set_profile`, searches once enough is known and offers to narrow or show similar offers. *Conversation* picks tools freely.
 - The profile is injected into the system prompt on every call, so it survives the history limit (the last 16 messages are sent to the model).
 - Both modes ask at most one follow-up question at a time, and show results after two questions.
+- A turn that stops half way (the browser left, a tool failed) must not break the thread: before each model call, tool calls without a result get a placeholder result, because providers reject such a history. The model is told to write no text before a tool call; text of separate model calls in one answer is separated by a blank line.
 - Memory is in the process: restarting `chat` ends all conversations. At most 200 conversations are kept.
 
 ## Keeping answers true
