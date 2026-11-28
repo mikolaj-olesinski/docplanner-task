@@ -92,6 +92,8 @@ def build_chain():
         temperature=0,
         timeout=90,
         max_retries=1,
+        # DeepSeek defaults to thinking mode, which rejects a forced tool choice and costs tokens we do not need here.
+        extra_body={"thinking": {"type": "disabled"}},
     )
     prompt = ChatPromptTemplate.from_messages([("system", SYSTEM_PROMPT), ("human", "Title: {title}\n\nDescription:\n{description}")])
     return prompt | model.with_structured_output(Extraction, method="function_calling", include_raw=True)
