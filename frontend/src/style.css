@@ -51,13 +51,14 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .sort { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .sort select { width: auto; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px; }
 .grid.stale { opacity: 0.55; }
-.card { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; color: inherit; text-decoration: none; }
+.card { min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; color: inherit; text-decoration: none; }
 .card:hover { border-color: var(--teal); }
 .card.ghosted { height: 320px; background: linear-gradient(90deg, #e3e8e6, #f1f4f3, #e3e8e6); }
-.thumb { aspect-ratio: 4 / 3; background: #dfe6e4; }
-.thumb img, .stage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb { position: relative; aspect-ratio: 4 / 3; background: #dfe6e4; overflow: hidden; }
+/* Photos are taken out of flow, so their natural size never stretches the frame. */
+.thumb img, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .body { padding: 14px 16px 16px; display: grid; gap: 4px; }
 .price { margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--ink); }
 .price small { font-size: 0.85rem; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -111,7 +112,8 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 }
 @media (prefers-reduced-motion: no-preference) { .card { transition: border-color 0.15s; } }
 
-.filters .check { display: flex; align-items: center; gap: 8px; }
+.filters .check { display: flex; align-items: center; gap: 10px; color: var(--ink); cursor: pointer; }
+input[type="checkbox"] { width: 18px; height: 18px; padding: 0; margin: 0; flex: none; accent-color: var(--teal); }
 .hint { margin: 4px 0 0; font-size: 0.85em; color: var(--muted); }
 
 .views { display: flex; margin-left: auto; }
