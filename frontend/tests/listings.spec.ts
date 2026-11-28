@@ -1,0 +1,63 @@
+import { expect, test } from "@playwright/test";
+import { mockApi } from "./fixtures";
+
+test("lista pokazuje oferty, liczbę wyników i zastępuje brakujące zdjęcia", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("status").filter({ hasText: "45 ofert" })).toBeVisible();
+  await expect(page.locator(".card")).toHaveCount(20);
+  await expect(page.locator(".card img").first()).toBeVisible();
+  await expect(page.getByRole("img", { name: /Brak zdjęcia/ }).first()).toBeVisible();
+});
+
+test("wyszukiwanie wysyła zapytanie i zapisuje je w adresie URL", async ({ page }) => {
+  const seen = await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("searchbox").fill("balkon");
+  await page.getByRole("button", { name: "Szukaj" }).click();
+  await expect(page).toHaveURL(/q=balkon/);
+  await expect.poll(() => seen.listings.at(-1)?.get("q")).toBe("balkon");
+});
+
+test("filtry i sortowanie trafiają do API", async ({ page }) => {
+  const seen = await mockApi(page);
+  await page.goto("/");
+  if (await page.getByRole("button", { name: /Filtry/ }).isVisible()) await page.getByRole("button", { name: /Filtry/ }).click();
+  const filters = page.getByRole("form", { name: "Filtry" });
+  await filters.getByLabel("Dzielnica").selectOption("Podgórze");
+  await filters.getByLabel("Cena od").fill("400000");
+  await filters.getByLabel("Cena do").fill("900000");
+  await filters.getByLabel("Pokoje od").fill("2");
+  await filters.getByRole("button", { name: "Zastosuj" }).click();
+  await page.getByLabel("Sortuj").selectOption("priceAsc");
+  await expect.poll(() => Object.fromEntries(seen.listings.at(-1) ?? [])).toMatchObject({
+    district: "Podgórze", minPrice: "400000", maxPrice: "900000", minRooms: "2", sort: "priceAsc",
+  });
+});
+
+test("paginacja przechodzi między stronami", async ({ page }) => {
+  const seen = await mockApi(page);
+  await page.goto("/");
+  const pager = page.getByRole("navigation", { name: "Strony wyników" });
+  await expect(pager.getByRole("button", { name: "Poprzednia" })).toBeDisabled();
+  await pager.getByRole("button", { name: "3", exact: true }).click();
+  await expect(page).toHaveURL(/page=3/);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await expect(pager.getByRole("button", { name: "Następna" })).toBeDisabled();
+  expect(seen.listings.at(-1)?.get("page")).toBe("3");
+});
+
+test("pusty wynik pozwala wyczyścić filtry", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/?q=nic");
+  await expect(page.getByText("Brak ofert dla tych kryteriów.")).toBeVisible();
+  await page.getByRole("button", { name: "Wyczyść filtry" }).click();
+  await expect(page.locator(".card").first()).toBeVisible();
+});
+
+test("błąd API pokazuje komunikat", async ({ page }) => {
+  await page.route("**/api/listings/filters", (r) => r.fulfill({ json: {} }));
+  await page.route(/\/api\/listings(\?.*)?$/, (r) => r.fulfill({ status: 400, json: { detail: "minPrice is above maxPrice." } }));
+  await page.goto("/?minPrice=9&maxPrice=1");
+  await expect(page.getByRole("alert")).toContainText("minPrice is above maxPrice.");
+});

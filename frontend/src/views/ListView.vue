@@ -1,0 +1,210 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { getFilters, getListings, type Filters, type Page } from "../api";
+import ListingCard from "../components/ListingCard.vue";
+
+const route = useRoute();
+const router = useRouter();
+
+const FIELDS = ["q", "city", "district", "minPrice", "maxPrice", "minArea", "maxArea", "minRooms", "maxRooms", "market", "sort"] as const;
+type Field = (typeof FIELDS)[number];
+
+// The URL is the single source of truth, so a search can be shared and survives a reload.
+const params = computed(() => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === "string" && value !== "") out[key] = value;
+  }
+  return out;
+});
+const page = computed(() => Math.max(1, Number(params.value.page) || 1));
+
+const form = ref<Record<Field, string>>(Object.fromEntries(FIELDS.map((f) => [f, ""])) as Record<Field, string>);
+function syncForm() {
+  for (const f of FIELDS) form.value[f] = params.value[f] ?? "";
+}
+syncForm();
+
+const filters = ref<Filters | null>(null);
+const data = ref<Page | null>(null);
+const error = ref<string | null>(null);
+const loading = ref(false);
+const showFilters = ref(false);
+
+onMounted(async () => {
+  try {
+    filters.value = await getFilters();
+  } catch {
+    /* the list works without the filter hints */
+  }
+});
+
+const districts = computed(() =>
+  (filters.value?.districts ?? []).filter((d) => !form.value.city || d.city === form.value.city),
+);
+
+let controller: AbortController | undefined;
+async function load() {
+  controller?.abort();
+  controller = new AbortController();
+  loading.value = true;
+  error.value = null;
+  try {
+    data.value = await getListings(params.value, controller.signal);
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return;
+    data.value = null;
+    error.value = (e as Error).message;
+  } finally {
+    if (!controller.signal.aborted) loading.value = false;
+  }
+}
+watch(params, () => { syncForm(); load(); }, { immediate: true });
+
+function apply(extra: Record<string, string> = {}) {
+  const query: Record<string, string> = {};
+  for (const f of FIELDS) {
+    // v-model on a number input yields a number, not a string.
+    const value = String(form.value[f] ?? "").trim();
+    if (value) query[f] = value;
+  }
+  Object.assign(query, extra);
+  router.push({ query });
+}
+function goToPage(p: number) {
+  router.push({ query: { ...params.value, page: String(p) } });
+  window.scrollTo({ top: 0 });
+}
+function reset() {
+  router.push({ query: {} });
+}
+function onCityChange() {
+  if (!districts.value.some((d) => d.district === form.value.district)) form.value.district = "";
+}
+
+const activeCount = computed(() => FIELDS.filter((f) => f !== "q" && f !== "sort" && params.value[f]).length);
+const sortValue = computed({
+  get: () => form.value.sort,
+  set: (v: string) => { form.value.sort = v; apply(); },
+});
+const hasQuery = computed(() => !!params.value.q);
+
+// Window of page numbers around the current page, with the first and last always reachable.
+const pageList = computed(() => {
+  const total = data.value?.totalPages ?? 0;
+  const set = new Set([1, total, page.value - 1, page.value, page.value + 1]);
+  const pages = [...set].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  pages.forEach((p, i) => { if (i && p - pages[i - 1] > 1) out.push(null); out.push(p); });
+  return out;
+});
+</script>
+
+<template>
+  <section class="list-page">
+    <form class="search" role="search" @submit.prevent="apply()">
+      <label class="visually-hidden" for="q">Szukaj w tytule i opisie</label>
+      <input id="q" v-model="form.q" type="search" placeholder="Szukaj: balkon, garaż, Podgórze…" autocomplete="off" />
+      <button type="submit" class="primary">Szukaj</button>
+      <button type="button" class="ghost filter-toggle" :aria-expanded="showFilters" aria-controls="filters" @click="showFilters = !showFilters">
+        Filtry<span v-if="activeCount"> ({{ activeCount }})</span>
+      </button>
+    </form>
+
+    <div class="layout">
+      <form id="filters" class="filters" :class="{ open: showFilters }" aria-label="Filtry" @submit.prevent="apply()">
+        <fieldset>
+          <legend>Lokalizacja</legend>
+          <label>Miasto
+            <select v-model="form.city" @change="onCityChange">
+              <option value="">Wszystkie</option>
+              <option v-for="c in filters?.cities" :key="c" :value="c">{{ c }}</option>
+            </select>
+          </label>
+          <label>Dzielnica
+            <select v-model="form.district">
+              <option value="">Wszystkie</option>
+              <option v-for="d in districts" :key="d.city + d.district" :value="d.district">{{ d.district }}</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Cena (zł)</legend>
+          <div class="pair">
+            <input v-model="form.minPrice" type="number" min="0" inputmode="numeric" aria-label="Cena od" placeholder="od" />
+            <input v-model="form.maxPrice" type="number" min="0" inputmode="numeric" aria-label="Cena do" placeholder="do" />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Powierzchnia (m²)</legend>
+          <div class="pair">
+            <input v-model="form.minArea" type="number" min="0" inputmode="decimal" aria-label="Powierzchnia od" placeholder="od" />
+            <input v-model="form.maxArea" type="number" min="0" inputmode="decimal" aria-label="Powierzchnia do" placeholder="do" />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Liczba pokoi</legend>
+          <div class="pair">
+            <input v-model="form.minRooms" type="number" min="1" inputmode="numeric" aria-label="Pokoje od" placeholder="od" />
+            <input v-model="form.maxRooms" type="number" min="1" inputmode="numeric" aria-label="Pokoje do" placeholder="do" />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Rynek</legend>
+          <label>
+            <select v-model="form.market" aria-label="Rynek">
+              <option value="">Pierwotny i wtórny</option>
+              <option value="primary">Pierwotny</option>
+              <option value="secondary">Wtórny</option>
+            </select>
+          </label>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" class="primary">Zastosuj</button>
+          <button type="button" class="ghost" @click="reset">Wyczyść</button>
+        </div>
+      </form>
+
+      <div class="results" :aria-busy="loading">
+        <div class="bar">
+          <p class="count" role="status">
+            <template v-if="data">{{ data.totalItems }} {{ data.totalItems === 1 ? "oferta" : "ofert" }}</template>
+            <template v-else-if="loading">Ładowanie…</template>
+          </p>
+          <label class="sort">Sortuj
+            <select v-model="sortValue">
+              <option value="">{{ hasQuery ? "Najtrafniejsze" : "Najnowsze" }}</option>
+              <option v-if="hasQuery" value="newest">Najnowsze</option>
+              <option value="priceAsc">Cena: od najniższej</option>
+              <option value="priceDesc">Cena: od najwyższej</option>
+              <option value="pricePerM2Asc">Cena za m²: od najniższej</option>
+              <option value="areaDesc">Powierzchnia: od największej</option>
+            </select>
+          </label>
+        </div>
+
+        <p v-if="error" class="state error" role="alert">
+          {{ error }} <button type="button" class="ghost" @click="load">Spróbuj ponownie</button>
+        </p>
+        <template v-else-if="data">
+          <p v-if="!data.items.length" class="state">
+            Brak ofert dla tych kryteriów. <button type="button" class="ghost" @click="reset">Wyczyść filtry</button>
+          </p>
+          <div v-else class="grid" :class="{ stale: loading }">
+            <ListingCard v-for="l in data.items" :key="l.id" :listing="l" />
+          </div>
+          <nav v-if="data.totalPages > 1" class="pager" aria-label="Strony wyników">
+            <button type="button" class="ghost" :disabled="page <= 1" @click="goToPage(page - 1)">Poprzednia</button>
+            <template v-for="(p, i) in pageList" :key="i">
+              <span v-if="p === null" class="gap" aria-hidden="true">…</span>
+              <button v-else type="button" :class="['ghost', { current: p === page }]" :aria-current="p === page ? 'page' : undefined" @click="goToPage(p)">{{ p }}</button>
+            </template>
+            <button type="button" class="ghost" :disabled="page >= data.totalPages" @click="goToPage(page + 1)">Następna</button>
+          </nav>
+        </template>
+        <div v-else-if="loading" class="grid skeleton" aria-hidden="true"><div v-for="n in 6" :key="n" class="card ghosted"></div></div>
+      </div>
+    </div>
+  </section>
+</template>
