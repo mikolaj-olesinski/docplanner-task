@@ -24,6 +24,9 @@ export const detail = (id: number, photos: number) => ({
   features: id === 3
     ? { balcony: true, parking: true, elevator: null, monthlyFeePln: 650, condition: "good", highlights: [{ label: "Ogrzewanie", value: "miejskie" }] }
     : null,
+  // Offer 2 has no coordinates.
+  latitude: id === 2 ? null : 50.0614,
+  longitude: id === 2 ? null : 19.9372,
   advertiserType: "private",
   source: "olx",
   sourceUrl: "https://www.olx.pl/d/oferta/test",
@@ -31,16 +34,26 @@ export const detail = (id: number, photos: number) => ({
   mainPhoto: photos ? { url: `/fake/photo-${id}-0.svg`, sourceUrl: null } : null,
 });
 
-export interface Seen { listings: URLSearchParams[] }
+export interface Seen { listings: URLSearchParams[]; map: URLSearchParams[] }
 
 /** Serves 45 offers (page size 20 -> 3 pages) and records every list request. */
 export async function mockApi(page: Page): Promise<Seen> {
-  const seen: Seen = { listings: [] };
+  const seen: Seen = { listings: [], map: [] };
   const svg = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${color}"/></svg>`;
 
   await page.route("**/fake/*.svg", (route) =>
     route.fulfill({ contentType: "image/svg+xml", body: svg(route.request().url().endsWith("-0.svg") ? "#3d7f89" : "#c58a3c") }),
   );
+  // 1x1 transparent PNG instead of OpenStreetMap tiles, so the tests need no network.
+  await page.route("https://tile.openstreetmap.org/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }),
+  );
+  await page.route(/\/api\/listings\/map(\?.*)?$/, (route) => {
+    seen.map.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({
+      json: [1, 2, 3].map((id) => ({ id, title: `Mieszkanie testowe ${id}`, latitude: 50.05 + id / 100, longitude: 19.93 + id / 100, pricePln: 500000 + id * 1000, areaM2: 40 + id, rooms: 2 })),
+    });
+  });
   await page.route("**/api/listings/filters", (route) =>
     route.fulfill({
       json: {

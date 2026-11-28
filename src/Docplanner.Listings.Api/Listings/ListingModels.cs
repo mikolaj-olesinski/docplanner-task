@@ -90,6 +90,16 @@ public sealed record ListingSummary(
     DateTimeOffset? PublishedAt,
     Photo? MainPhoto);
 
+/// <summary>An offer's place on the map.</summary>
+/// <param name="Id">Offer identifier, used by <c>/api/listings/{id}</c>.</param>
+/// <param name="Title">Offer title.</param>
+/// <param name="Latitude">Latitude in degrees.</param>
+/// <param name="Longitude">Longitude in degrees.</param>
+/// <param name="PricePln">Asking price in PLN, when known.</param>
+/// <param name="AreaM2">Usable area in square metres, when known.</param>
+/// <param name="Rooms">Number of rooms, when known.</param>
+public sealed record MapPoint(long Id, string Title, decimal Latitude, decimal Longitude, decimal? PricePln, decimal? AreaM2, int? Rooms);
+
 /// <summary>One page of offers.</summary>
 /// <param name="Items">Offers on this page, in the requested order.</param>
 /// <param name="Page">Page number, starting at 1.</param>
