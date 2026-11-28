@@ -21,6 +21,13 @@ ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;
 | `GET /api/listings/{id}` | One offer with description and photos; `404` problem details when it does not exist |
 | `GET /api/listings/map` | A point (id, title, coordinates, price, area, rooms) for every offer with coordinates that matches the same filters as the list; sort and paging are ignored; at most 1000 points |
 | `GET /api/listings/filters` | Cities, districts and price, area and room ranges for the filter form |
+| `POST /api/session` | Starts or resumes the browser's session; creates an anonymous guest and sets the cookie when there is none |
+| `POST /api/auth/register` | Turns the guest into an account (e-mail and password); favorites stay |
+| `POST /api/auth/login` | Logs in; favorites of the guest session in use join the account's |
+| `POST /api/auth/logout` | Ends the session |
+| `GET /api/me` | The current user (`{ id, email, isGuest }`); `401` without a valid session |
+| `GET /api/me/favorites`, `PUT` / `DELETE /api/me/favorites/{listingId}` | The user's favorite offers (newest first, at most 500); add and remove are idempotent |
+| `GET /api/me/recommendations` | Up to 8 offers similar to the favorites, each with `score`, `similarTo` and `reasons` |
 
 ### Query parameters of `GET /api/listings`
 
@@ -42,6 +49,18 @@ All are optional.
 A filter excludes offers whose value is unknown: `minPrice=1` hides offers without a price. When sorting by price, price per m² or area, offers without that value come last. Ties are ordered by id, so pages never overlap.
 
 The response is `{ items, page, pageSize, totalItems, totalPages }`. Invalid values (`minPrice` above `maxPrice`, `pageSize=500`, an unknown `sort`, `q` without a usable word) return `400` with problem details naming the parameter.
+
+## Accounts and favorites
+
+Identity is an `httpOnly` cookie, `listings_session`, set by the API. The frontend calls `POST /api/session` once when it starts; every visitor then has a user, first an anonymous **guest** (no e-mail) and after `register` an account on the same row, so what the guest saved stays. Other services, such as the chat, send the visitor's cookie to `GET /api/me` to learn who is asking.
+
+- **Cookie and session.** The cookie holds 32 random bytes (base64url). Only its SHA-256 is stored (`sessions.token_hash`), so a copy of the database cannot be replayed as a login. It is `HttpOnly`, `SameSite=Lax` (no cross-site POST, PUT or DELETE carries it, which is the CSRF defence), `Secure` when the request is HTTPS, valid 90 days. Register and login issue a new token and delete the old one, so a token seen while the user was a guest stops working. Expired sessions are deleted whenever a new session starts.
+- **Passwords.** PBKDF2-HMAC-SHA256 from the .NET base library, 600,000 iterations, 16-byte salt, stored as `pbkdf2-sha256$iterations$salt$hash`, compared in constant time. A wrong e-mail takes as long as a wrong password and gets the same `401`. E-mails are stored lowercase and unique. Passwords are 8 to 128 characters.
+- **Login from a guest session.** The guest's favorites are copied to the account and the empty guest user is deleted. Chat conversations of that guest are not moved (they live in the chat service and stay with the guest).
+- **Recommendations.** Every other offer is scored against each favorite and keeps its best score: same district 3, price per m² up to 2 (30 % tolerance), area up to 2 (40 %), same rooms 2 (one apart 1), shared balcony, parking and elevator 1 each. Maximum 12. A missing value scores nothing. These are the weights of the chat's `find_similar` tool, written again in C# in `Recommender.cs`; the reasons are Polish sentences for the UI.
+- **Not done yet.** No rate limit or lockout on `/api/auth/*` (behind nginx every client has the same address, so a per-IP limit needs `X-Forwarded-For` handling first), no e-mail verification and no password reset. Guest users that never return stay in the database.
+
+The three tables (`users`, `sessions`, `favorites`) are in `infra/mysql/01-schema.sql`. A database created before them needs the `CREATE TABLE` statements at the end of that file run once; the MySQL init script runs only on an empty data directory.
 
 ## Extracted fields
 

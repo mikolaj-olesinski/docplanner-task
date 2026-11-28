@@ -306,3 +306,55 @@ async def price_stats(api: ListingsApi, **filters) -> dict:
 
 async def get_filters(api: ListingsApi) -> dict:
     return await guarded(api.filters())
+
+
+MAX_FAVORITES_SHOWN = 20
+
+
+async def my_favorites(api: ListingsApi, token: str | None) -> dict:
+    """The offers the signed-in visitor saved, with the same facts as get_listing."""
+    if not token:
+        return {"error": "The user is not identified, so there are no favorites to read."}
+
+    async def run():
+        items = (await api.favorites(token))[:MAX_FAVORITES_SHOWN]
+        details = await asyncio.gather(*(api.detail(i["id"]) for i in items))
+        listings = [brief(i, d) for i, d in zip(items, details, strict=True)]
+        result = {"total": len(listings), "listings": listings}
+        if not listings:
+            result["hint"] = (
+                "The user has not saved any offers yet. Say so and suggest saving some with the heart button."
+            )
+        return result
+
+    return await guarded(run())
+
+
+async def recommend_for_me(api: ListingsApi, token: str | None) -> dict:
+    """Offers similar to the user's favorites, scored by the API, each with the reasons."""
+    if not token:
+        return {"error": "The user is not identified, so there are no recommendations."}
+
+    async def run():
+        recommended = await api.recommendations(token)
+        if not recommended:
+            return {
+                "total": 0,
+                "hint": "No recommendations: the user has no favorites yet. Ask them to save a few offers.",
+            }
+        details = await asyncio.gather(*(api.detail(r["listing"]["id"]) for r in recommended))
+        return {
+            "total": len(recommended),
+            "recommended": [
+                {
+                    **brief(r["listing"], d),
+                    "score": r["score"],
+                    "similar_to_favorite": r["similarTo"],
+                    "why": r["reasons"],
+                }
+                for r, d in zip(recommended, details, strict=True)
+            ],
+            "note": "Score 0-12 from district, price per m², area, rooms and shared features, against the closest favorite.",
+        }
+
+    return await guarded(run())

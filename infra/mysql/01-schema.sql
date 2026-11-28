@@ -110,3 +110,33 @@ CREATE TABLE enrichment_runs (
     finished_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     INDEX enrichment_runs_finished (finished_at)
 );
+
+-- Visitors. Everyone starts as a guest (no e-mail); registering fills in email and password_hash on the same row,
+-- so what the guest saved stays. password_hash is "pbkdf2-sha256$iterations$salt$hash".
+CREATE TABLE users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(254) NULL,
+    password_hash VARCHAR(255) NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY users_email (email)
+);
+
+-- Browser sessions. The cookie holds a random token; only its SHA-256 is stored, so a leaked database cannot be replayed.
+CREATE TABLE sessions (
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    expires_at TIMESTAMP(3) NOT NULL,
+    KEY sessions_user (user_id),
+    KEY sessions_expires (expires_at),
+    CONSTRAINT sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- Offers a user saved.
+CREATE TABLE favorites (
+    user_id BIGINT UNSIGNED NOT NULL,
+    listing_id BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (user_id, listing_id),
+    CONSTRAINT favorites_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT favorites_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE
+);

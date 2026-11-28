@@ -2,13 +2,17 @@ import json
 import unittest
 
 import agent
+import httpx
+from api import ListingsApi
 from app import Service, create_app
 from fastapi.testclient import TestClient
+from identity import ContextAuth, session_token
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
+from store import ThreadStore
 
 
 class ScriptedModel(BaseChatModel):
@@ -211,26 +215,85 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(found), [1])
 
 
+FAVORITE = {
+    "id": 7,
+    "title": "Ulubiona kawalerka",
+    "district": "Krowodrza",
+    "pricePln": 400000,
+    "areaM2": 30,
+    "rooms": 1,
+}
+USERS = {
+    "tok-anna": {"id": 1, "email": "anna@example.test", "isGuest": False},
+    "tok-bob": {"id": 2, "email": None, "isGuest": True},
+}
+
+
+def fake_api(favorites=None, seen=None):
+    """The listings API as the chat sees it: it knows two sessions and answers only for them."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        token = request.headers.get("cookie", "").removeprefix("listings_session=")
+        if seen is not None:
+            seen.append((request.url.path, token))
+        if token not in USERS:
+            return httpx.Response(401, json={"title": "No session"})
+        if request.url.path == "/api/me":
+            return httpx.Response(200, json=USERS[token])
+        if request.url.path == "/api/me/favorites":
+            return httpx.Response(
+                200, json=favorites.get(token, []) if favorites is not None else []
+            )
+        return httpx.Response(404, json={})
+
+    return ListingsApi(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://api")
+    )
+
+
+@tool
+async def whoami() -> str:
+    """Return the token the MCP server would receive."""
+    return json.dumps({"token": session_token.get()})
+
+
 class HttpTests(unittest.TestCase):
-    def client(self, script=None, limit=None):
+    def client(self, script=None, favorites=None, seen=None, tools=None, token="tok-anna"):
+        model = ScriptedModel(script=script or [AIMessage(content="Cześć!")] * 8, calls=[])
         service = Service(
-            model=ScriptedModel(script=script or [AIMessage(content="Cześć!")], calls=[]),
-            mcp_tools=[search_listings],
+            model=model,
+            mcp_tools=tools or [search_listings],
+            saver=InMemorySaver(),
+            store=ThreadStore(),
+            api=fake_api(favorites, seen),
         )
-        return TestClient(create_app(service)), service
+        client = TestClient(create_app(service))
+        if token:
+            client.cookies.set("listings_session", token)
+        return client, service, model
+
+    def ask(self, client, text="hej", thread="thread-0001", mode="chat"):
+        return client.post("/api/chat", json={"threadId": thread, "message": text, "mode": mode})
 
     def test_answer_streams_as_server_sent_events_and_ends_with_done(self):
-        client, _ = self.client()
-        response = client.post(
-            "/api/chat", json={"threadId": "thread-0001", "message": "hej", "mode": "chat"}
-        )
+        client, _, _ = self.client()
+        response = self.ask(client)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.headers["content-type"].startswith("text/event-stream"))
         self.assertIn("event: citations", response.text)
         self.assertTrue(response.text.rstrip().endswith("event: done\ndata: {}"))
 
+    def test_every_endpoint_needs_a_valid_session(self):
+        client, service, _ = self.client(token=None)
+        self.assertEqual(self.ask(client).status_code, 401)
+        self.assertEqual(client.get("/api/chat/threads").status_code, 401)
+        client.cookies.set("listings_session", "forged")
+        self.assertEqual(self.ask(client).status_code, 401)
+        self.assertEqual(client.delete("/api/chat/threads/thread-0001").status_code, 401)
+        self.assertIsNone(service.graph)  # nothing reached the model
+
     def test_invalid_requests_are_rejected_before_the_model_is_called(self):
-        client, service = self.client()
+        client, service, _ = self.client()
         for body in (
             {"threadId": "short", "message": "x"},
             {"threadId": "thread-0001", "message": ""},
@@ -240,25 +303,182 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(client.post("/api/chat", json=body).status_code, 422, body)
         self.assertIsNone(service.graph)
 
-    def test_rate_limit(self):
+    def test_rate_limit_counts_per_user(self):
         import app as app_module
 
         app_module.RATE_LIMIT = 2
         try:
-            client, _ = self.client(script=[AIMessage(content="a")] * 3)
-            codes = [
-                client.post(
-                    "/api/chat", json={"threadId": "thread-0001", "message": "x"}
-                ).status_code
-                for _ in range(3)
-            ]
+            client, _, _ = self.client()
+            codes = [self.ask(client, "x").status_code for _ in range(3)]
+            client.cookies.set("listings_session", "tok-bob")
+            codes.append(self.ask(client, "x").status_code)  # another user has their own allowance
         finally:
             app_module.RATE_LIMIT = 20
-        self.assertEqual(codes, [200, 200, 429])
+        self.assertEqual(codes, [200, 200, 429, 200])
 
-    def test_health(self):
-        client, _ = self.client()
+    def test_health_needs_no_session(self):
+        client, _, _ = self.client(token=None)
         self.assertEqual(client.get("/health").text, "ok")
+
+    def test_conversations_are_listed_restored_and_deleted(self):
+        offer_call = call("search_listings", {})
+        client, _, _ = self.client(
+            script=[
+                offer_call,
+                AIMessage(content="Polecam [#12] oraz [#99]."),
+                AIMessage(content="Dalej?\n[[opcje: tak | nie]]"),
+            ]
+        )
+        self.ask(
+            client,
+            "Szukam   mieszkania w Podgórzu, najlepiej z balkonem i garażem pod blokiem, proszę",
+        )
+        self.ask(client, "dzięki", thread="thread-0002", mode="advisor")
+
+        listed = client.get("/api/chat/threads").json()
+        self.assertEqual(
+            [t["threadId"] for t in listed], ["thread-0002", "thread-0001"]
+        )  # newest first
+        self.assertEqual(
+            listed[1]["title"],
+            "Szukam mieszkania w Podgórzu, najlepiej z balkonem i garażem p"[:60],
+        )
+        self.assertEqual(
+            [t["threadId"] for t in client.get("/api/chat/threads?mode=chat").json()],
+            ["thread-0001"],
+        )
+
+        restored = client.get("/api/chat/threads/thread-0001").json()
+        self.assertEqual(
+            [(m["role"], m["text"]) for m in restored["messages"]],
+            [
+                (
+                    "user",
+                    "Szukam   mieszkania w Podgórzu, najlepiej z balkonem i garażem pod blokiem, proszę",
+                ),
+                ("assistant", "Polecam [#12] oraz [#99]."),
+            ],
+        )
+        self.assertEqual(
+            [x["id"] for x in restored["messages"][1]["cited"]], [12]
+        )  # #99 was never returned by a tool
+        advisor = client.get("/api/chat/threads/thread-0002").json()
+        self.assertEqual(advisor["suggestions"], ["tak", "nie"])
+        self.assertEqual(advisor["mode"], "advisor")
+
+        self.assertEqual(client.delete("/api/chat/threads/thread-0001").status_code, 204)
+        self.assertEqual(client.get("/api/chat/threads/thread-0001").status_code, 404)
+        self.assertEqual(client.delete("/api/chat/threads/thread-0001").status_code, 404)
+        self.assertEqual(
+            [t["threadId"] for t in client.get("/api/chat/threads").json()], ["thread-0002"]
+        )
+
+    def test_one_user_cannot_read_or_delete_or_continue_anothers_conversation(self):
+        client, service, model = self.client(
+            script=[AIMessage(content="Tajne.")] + [AIMessage(content="Moje.")] * 3
+        )
+        self.ask(client, "sekret")
+        client.cookies.set("listings_session", "tok-bob")
+        self.assertEqual(client.get("/api/chat/threads").json(), [])
+        self.assertEqual(client.get("/api/chat/threads/thread-0001").status_code, 404)
+        self.assertEqual(client.delete("/api/chat/threads/thread-0001").status_code, 404)
+        self.ask(
+            client, "moje pytanie"
+        )  # the same thread id, another user: a separate conversation
+        sent = [m.content for m in model.calls[-1] if m.type == "human"]
+        self.assertEqual(sent, ["moje pytanie"])
+        client.cookies.set("listings_session", "tok-anna")
+        self.assertEqual(
+            client.get("/api/chat/threads/thread-0001").json()["messages"][0]["text"], "sekret"
+        )
+
+    def test_old_conversations_beyond_the_limit_are_dropped(self):
+        import store as store_module
+
+        store_module.MAX_THREADS_PER_USER = 2
+        try:
+            client, _, _ = self.client()
+            for n in range(3):
+                self.ask(client, f"pytanie {n}", thread=f"thread-000{n}")
+        finally:
+            store_module.MAX_THREADS_PER_USER = 30
+        self.assertEqual(
+            [t["threadId"] for t in client.get("/api/chat/threads").json()],
+            ["thread-0002", "thread-0001"],
+        )
+        self.assertEqual(client.get("/api/chat/threads/thread-0000").status_code, 404)
+
+    def test_favorites_reach_the_system_prompt_and_may_be_cited(self):
+        favorites = {"tok-anna": [{**FAVORITE, "mainPhoto": None}]}
+        client, _, model = self.client(
+            script=[
+                AIMessage(content="Twoja ulubiona to [#7]."),
+                AIMessage(content="Nic nie mam."),
+            ],
+            favorites=favorites,
+        )
+        response = self.ask(client, "co lubię?")
+        system = model.calls[0][0].content
+        self.assertIn("favorites (1)", system)
+        self.assertIn("[#7] Ulubiona kawalerka", system)
+        self.assertIn(
+            '"id": 7', response.text
+        )  # the favorite is a known offer, so the citation is verified
+        client.cookies.set("listings_session", "tok-bob")
+        self.ask(client, "a ja?", thread="thread-0009")
+        self.assertIn("no favorites saved", model.calls[1][0].content)
+
+    def test_the_users_token_reaches_tools_through_the_context_not_through_arguments(self):
+        client, _, model = self.client(
+            script=[call("whoami", {}), AIMessage(content="Gotowe.")], tools=[whoami]
+        )
+        self.ask(client)
+        tool_message = [m for m in model.calls[1] if m.type == "tool"][0]
+        self.assertEqual(json.loads(tool_message.content), {"token": "tok-anna"})
+        self.assertIsNone(session_token.get())  # the turn does not leak it
+
+    def test_the_mcp_client_sends_the_token_as_a_header(self):
+        request = httpx.Request("POST", "http://mcp/mcp")
+        self.assertNotIn("x-session-token", next(ContextAuth().auth_flow(request)).headers)
+        reset = session_token.set("tok-anna")
+        try:
+            self.assertEqual(
+                next(ContextAuth().auth_flow(httpx.Request("POST", "http://mcp/mcp"))).headers[
+                    "x-session-token"
+                ],
+                "tok-anna",
+            )
+        finally:
+            session_token.reset(reset)
+
+    def test_history_survives_a_restart_of_the_service(self):
+        import tempfile
+
+        import app as app_module
+
+        with tempfile.TemporaryDirectory() as directory:
+            app_module.DB_PATH = f"{directory}/chat.sqlite"
+            try:
+
+                def start():
+                    service = Service(
+                        model=ScriptedModel(script=[AIMessage(content="Pamiętam.")], calls=[]),
+                        mcp_tools=[search_listings],
+                        api=fake_api(),
+                    )
+                    client = TestClient(create_app(service))
+                    client.cookies.set("listings_session", "tok-anna")
+                    return client
+
+                with start() as client:
+                    self.ask(client, "zapamiętaj to")
+                with start() as client:  # a new process with the same file
+                    restored = client.get("/api/chat/threads/thread-0001").json()
+                    self.assertEqual(
+                        [m["text"] for m in restored["messages"]], ["zapamiętaj to", "Pamiętam."]
+                    )
+            finally:
+                app_module.DB_PATH = "/data/chat.sqlite"
 
 
 if __name__ == "__main__":

@@ -75,3 +75,66 @@ test("błąd serwisu jest pokazany w rozmowie", async ({ page }) => {
   await page.getByRole("button", { name: "Wyślij" }).click();
   await expect(page.locator(".msg.failed")).toContainText("Za dużo wiadomości");
 });
+
+const saved = {
+  threadId: "11111111-aaaa-bbbb-cccc-222222222222",
+  mode: "chat",
+  title: "Co polecasz?",
+  updatedAt: "2026-11-28 12:00:00.000",
+  messages: [
+    { role: "user", text: "Co polecasz?", cited: [] },
+    { role: "assistant", text: "Polecam [#3].", cited: [offer] },
+  ],
+  suggestions: ["Pokaż podobne"],
+};
+
+test("po odświeżeniu czat przywraca ostatnią rozmowę i kontynuuje ją w tym samym wątku", async ({ page }) => {
+  await mockApi(page);
+  const { messages: _messages, suggestions: _suggestions, ...info } = saved;
+  await page.route("**/api/chat/threads", (route) => route.fulfill({ json: [info] }));
+  await page.route(`**/api/chat/threads/${saved.threadId}`, (route) => route.fulfill({ json: saved }));
+  const requests = await mockChat(page, [sse([["token", { text: "Jasne." }], ["citations", { listings: [], unverified: [] }], ["done", {}]])]);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByRole("radio", { name: "Rozmowa" }).click();
+  await expect(page.locator(".msg.user")).toHaveText("Co polecasz?");
+  await expect(page.locator(".msg.assistant").getByRole("link", { name: "#3", exact: true })).toHaveAttribute("href", "/oferty/3");
+  await page.getByRole("button", { name: "Pokaż podobne" }).click();
+  await expect(page.locator(".msg.assistant").last()).toHaveText("Jasne.");
+  expect(requests[0]).toMatchObject({ threadId: saved.threadId, message: "Pokaż podobne" });
+});
+
+test("historia pozwala otworzyć i usunąć rozmowę", async ({ page }) => {
+  await mockApi(page);
+  const { messages: _messages, suggestions: _suggestions, ...info } = saved;
+  let threads = [info];
+  const deleted: string[] = [];
+  await page.route("**/api/chat/threads", (route) => route.fulfill({ json: threads }));
+  await page.route(`**/api/chat/threads/${saved.threadId}`, (route) => {
+    if (route.request().method() === "DELETE") {
+      deleted.push(saved.threadId);
+      threads = [];
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: saved });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByRole("button", { name: "Historia" }).click();
+  await expect(page.getByRole("list", { name: "Poprzednie rozmowy" })).toContainText("Co polecasz?");
+  await page.getByRole("button", { name: "Usuń rozmowę: Co polecasz?" }).click();
+  expect(deleted).toEqual([saved.threadId]);
+  await expect(page.getByRole("button", { name: "Historia" })).toBeDisabled();
+});
+
+test("brak sesji w czacie daje czytelny komunikat", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/chat", (route) => route.fulfill({ status: 401, json: { detail: "Sesja wygasła. Odśwież stronę." } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByLabel("Wiadomość").fill("hej");
+  await page.getByRole("button", { name: "Wyślij" }).click();
+  await expect(page.locator(".msg.failed")).toContainText("Sesja wygasła");
+});

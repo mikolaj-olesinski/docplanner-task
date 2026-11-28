@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref } from "vue";
+import { nextTick, reactive, ref, watch } from "vue";
+import { epoch, start } from "../account";
 import { formatArea, formatPrice, formatRooms } from "../api";
-import { newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing } from "../chat";
+import { deleteThread, getThread, listThreads, newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
 import { parseMarkdown } from "../markdown";
 
 interface Message {
@@ -44,6 +45,68 @@ const sessions = reactive<Record<ChatMode, Session>>({
 const current = () => sessions[mode.value];
 const modeInfo = () => MODES.find((m) => m.id === mode.value)!;
 
+const history = ref<ThreadInfo[]>([]);
+const showHistory = ref(false);
+let restored = -1; // the epoch whose conversations are on screen
+
+function fill(mode: ChatMode, thread: Awaited<ReturnType<typeof getThread>>) {
+  Object.assign(sessions[mode], {
+    threadId: thread.threadId,
+    messages: thread.messages.map((m) => ({ role: m.role, text: m.text, cited: new Map(m.cited.map((l) => [l.id, l])) })),
+    suggestions: thread.suggestions,
+    status: "",
+    busy: false,
+  });
+}
+
+/** Brings back the latest conversation of each mode, so a reload or a new visit continues where it stopped. */
+async function restore() {
+  restored = epoch.value;
+  for (const m of MODES) Object.assign(sessions[m.id], { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false });
+  try {
+    await start();
+    history.value = await listThreads();
+    await Promise.all(
+      MODES.map(async (m) => {
+        const latest = history.value.find((t) => t.mode === m.id);
+        if (!latest) return;
+        const thread = await getThread(latest.threadId);
+        if (!sessions[m.id].messages.length && !sessions[m.id].busy) fill(m.id, thread);
+      }),
+    );
+  } catch {
+    /* the panel works as an empty chat; sending reports the real problem */
+  }
+  scroll();
+}
+
+async function openPanel() {
+  open.value = true;
+  if (restored !== epoch.value) await restore();
+}
+watch(epoch, () => {
+  if (open.value) restore();
+  else restored = -1;
+});
+
+async function openThread(info: ThreadInfo) {
+  try {
+    mode.value = info.mode;
+    fill(info.mode, await getThread(info.threadId));
+    showHistory.value = false;
+    scroll();
+  } catch {
+    history.value = history.value.filter((t) => t.threadId !== info.threadId);
+  }
+}
+
+async function removeThread(info: ThreadInfo) {
+  await deleteThread(info.threadId).catch(() => undefined);
+  history.value = history.value.filter((t) => t.threadId !== info.threadId);
+  const session = sessions[info.mode];
+  if (session.threadId === info.threadId) Object.assign(session, { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false });
+}
+
 const scroll = () => nextTick(() => log.value?.scrollTo({ top: log.value.scrollHeight }));
 
 async function send(text: string) {
@@ -85,6 +148,7 @@ async function send(text: string) {
     session.busy = false;
     session.status = "";
     scroll();
+    listThreads().then((t) => (history.value = t)).catch(() => undefined);
   }
 }
 
@@ -95,7 +159,7 @@ function reset() {
 </script>
 
 <template>
-  <button v-if="!open" class="chat-launch primary" type="button" @click="open = true">Asystent AI</button>
+  <button v-if="!open" class="chat-launch primary" type="button" @click="openPanel">Asystent AI</button>
   <section v-else class="chat" aria-label="Asystent AI">
     <header>
       <div class="modes" role="radiogroup" aria-label="Tryb asystenta">
@@ -103,11 +167,18 @@ function reset() {
           {{ m.label }}
         </button>
       </div>
+      <button type="button" class="ghost small" :aria-expanded="showHistory" :disabled="!history.length" @click="showHistory = !showHistory">Historia</button>
       <button type="button" class="ghost small" :disabled="!current().messages.length" @click="reset">Od nowa</button>
       <button type="button" class="ghost small" aria-label="Zamknij czat" @click="open = false">×</button>
     </header>
 
-    <div ref="log" class="log" role="log" aria-live="polite">
+    <ul v-if="showHistory" class="history" aria-label="Poprzednie rozmowy">
+      <li v-for="t in history" :key="t.threadId">
+        <button type="button" class="open" @click="openThread(t)"><small>{{ t.mode === "advisor" ? "Doradca" : "Rozmowa" }}</small> {{ t.title }}</button>
+        <button type="button" class="ghost small" :aria-label="`Usuń rozmowę: ${t.title}`" @click="removeThread(t)">×</button>
+      </li>
+    </ul>
+    <div v-else ref="log" class="log" role="log" aria-live="polite">
       <p v-if="!current().messages.length" class="intro">{{ modeInfo().intro }}</p>
       <div v-for="(m, i) in current().messages" :key="i" class="msg" :class="[m.role, { failed: m.failed }]">
         <p v-if="m.role === 'user'">{{ m.text }}</p>
@@ -170,6 +241,11 @@ header .ghost { color: #fff; border-color: #36535b; }
 .cards a { display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: inherit; text-decoration: none; }
 .cards a:hover { border-color: var(--teal); }
 .cards small { color: var(--muted); }
+.history { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 6px; align-content: start; }
+.history li { display: flex; gap: 6px; }
+.history .open { flex: 1; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history .open:hover { border-color: var(--teal); }
+.history small { color: var(--muted); margin-right: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
 form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
 form input { flex: 1; }

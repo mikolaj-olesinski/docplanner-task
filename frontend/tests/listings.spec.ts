@@ -56,6 +56,7 @@ test("pusty wynik pozwala wyczyścić filtry", async ({ page }) => {
 });
 
 test("błąd API pokazuje komunikat", async ({ page }) => {
+  await mockApi(page);
   await page.route("**/api/listings/filters", (r) => r.fulfill({ json: {} }));
   await page.route(/\/api\/listings(\?.*)?$/, (r) => r.fulfill({ status: 400, json: { detail: "minPrice is above maxPrice." } }));
   await page.goto("/?minPrice=9&maxPrice=1");

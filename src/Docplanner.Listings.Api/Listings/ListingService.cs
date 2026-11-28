@@ -141,6 +141,36 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<ListingSummary>> GetSummariesAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = (await connection.QueryAsync<SummaryRow>(
+            new CommandDefinition($"SELECT {SummaryColumns} FROM listings l WHERE l.id IN @ids", new { ids }, cancellationToken: cancellationToken))).ToDictionary(row => (long)row.Id);
+        var photos = (await connection.QueryAsync<PhotoRow>(
+            new CommandDefinition(
+                "SELECT listing_id, position, source_url, local_path FROM listing_photos WHERE position = 0 AND listing_id IN @ids",
+                new { ids },
+                cancellationToken: cancellationToken))).ToDictionary(photo => photo.ListingId, photo => photo.ToPhoto());
+        return ids.Where(rows.ContainsKey).Select(id => rows[id].ToSummary(photos.GetValueOrDefault((ulong)id))).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Accounts.Traits>> GetTraitsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<TraitsRow>(
+            new CommandDefinition(
+                $"SELECT l.id, l.district, l.price_per_m2_pln, l.area_m2, l.rooms, e.balcony, e.parking, e.elevator FROM listings l {Join}",
+                cancellationToken: cancellationToken));
+        return rows.Select(row => new Accounts.Traits((long)row.Id, row.District, row.PricePerM2Pln, row.AreaM2, row.Rooms, row.Balcony, row.Parking, row.Elevator)).ToList();
+    }
+
+    /// <inheritdoc />
     public async Task<ListingFilters> GetFiltersAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -189,6 +219,8 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
         public ListingSummary ToSummary(Photo? mainPhoto) =>
             new((long)Id, Title, City, District, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor, ParseEnum<Market>(Market), Utc(PublishedAt), mainPhoto);
     }
+
+    private sealed record TraitsRow(ulong Id, string? District, decimal? PricePerM2Pln, decimal? AreaM2, byte? Rooms, bool? Balcony, bool? Parking, bool? Elevator);
 
     private sealed record MapRow(ulong Id, string Title, decimal Latitude, decimal Longitude, decimal? PricePln, decimal? AreaM2, byte? Rooms);
 

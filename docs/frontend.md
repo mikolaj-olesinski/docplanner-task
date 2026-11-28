@@ -14,7 +14,8 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages a
 - The offer page shows a small map of the offer's location when the API returned coordinates. Portals publish approximate positions, and the page says so.
 - `src/api.ts` holds the response types and the fetch helpers. It is the only place that knows the API paths.
 - Missing values are shown as a dash. An offer without photos shows a placeholder (`components/PhotoFrame.vue`).
-- `components/ChatPanel.vue` is the [AI chat](chat.md) panel, shown on every page. `src/chat.ts` reads the event stream of `POST /api/chat`. Two modes keep separate conversations; only offers confirmed by the service become links.
+- `account.ts` holds who the browser is and its favorites (shared state, optimistic hearts). `App.vue` starts the session once (`POST /api/session`); the server sets the cookie. `components/AccountMenu.vue` and `AuthDialog.vue` show the guest or the e-mail, login, registration and logout; `FavoriteButton.vue` is the heart on cards and on the offer page; `views/FavoritesView.vue` (`/ulubione`) lists the favorites and the recommendations with their reasons; `CookieNotice.vue` explains the one session cookie (dismissal is remembered in `localStorage`; the cookie itself is essential, so there is nothing to refuse).
+- `components/ChatPanel.vue` is the [AI chat](chat.md) panel, shown on every page. It restores the latest conversation of each mode on open and has a history list. `src/chat.ts` reads the event stream of `POST /api/chat`. Two modes keep separate conversations; only offers confirmed by the service become links.
 - Photo URLs from the API are used as given. Stored photos are paths on the API, so they go through the same `/api` proxy as the data.
 
 ## Run
