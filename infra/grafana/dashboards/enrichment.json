@@ -28,10 +28,10 @@
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT COUNT(*) AS Offers, SUM(l.description IS NOT NULL) AS `With description`, SUM(e.status = 'succeeded') AS Enriched, SUM(e.status = 'failed') AS Failed, SUM(e.status = 'succeeded' AND e.description_md IS NULL) AS `Markdown rejected` FROM listings l LEFT JOIN listing_enrichment e ON e.listing_id = l.id"
+          "rawSql": "SELECT COUNT(*) AS Offers, SUM(l.description IS NOT NULL) AS `With description`, SUM(e.status = 'succeeded') AS Enriched, SUM(e.status = 'failed') AS Failed, SUM(e.description_md IS NOT NULL) AS `With Markdown` FROM listings l LEFT JOIN listing_enrichment e ON e.listing_id = l.id"
         }
       ],
-      "description": "Markdown rejected counts offers whose facts were kept but whose Markdown was dropped because the model changed the wording."
+      "description": "With Markdown counts offers whose description was formatted."
     },
     {
       "id": 2,
@@ -100,7 +100,7 @@
           "refId": "A",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT finished_at AS Finished, id AS Run, selected AS Selected, succeeded AS Succeeded, failed AS Failed, text_rejected AS `Markdown rejected`, prompt_tokens AS `Prompt tokens`, completion_tokens AS `Completion tokens`, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)` FROM enrichment_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC LIMIT 50"
+          "rawSql": "SELECT finished_at AS Finished, id AS Run, selected AS Selected, succeeded AS Succeeded, failed AS Failed, prompt_tokens AS `Prompt tokens`, completion_tokens AS `Completion tokens`, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)` FROM enrichment_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC LIMIT 50"
         }
       ],
       "description": "One row per enrichment task."

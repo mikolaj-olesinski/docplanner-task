@@ -78,7 +78,7 @@ CREATE TABLE listing_enrichment (
     source_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     status ENUM('succeeded', 'failed') NOT NULL,
     model VARCHAR(100) NULL,
-    -- The description with Markdown formatting and unchanged wording. NULL when the model changed the words.
+    -- The description formatted as Markdown by the program from the model's line numbers, so no word changes.
     description_md MEDIUMTEXT NULL,
     balcony BOOLEAN NULL,
     parking BOOLEAN NULL,
@@ -103,8 +103,6 @@ CREATE TABLE enrichment_runs (
     selected INT UNSIGNED NOT NULL,
     succeeded INT UNSIGNED NOT NULL,
     failed INT UNSIGNED NOT NULL,
-    -- Offers whose Markdown was dropped because the model changed the wording.
-    text_rejected INT UNSIGNED NOT NULL,
     prompt_tokens INT UNSIGNED NOT NULL,
     completion_tokens INT UNSIGNED NOT NULL,
     model VARCHAR(100) NULL,

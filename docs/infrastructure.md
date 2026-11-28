@@ -120,7 +120,7 @@ Message logging is turned off in the proxy because prompts will contain scraped 
 
 `worker-enrich` consumes the queue `listings.enrich`. A successful import queues one task; `docker compose exec -T worker-enrich python -m enrich` queues one by hand (`--limit 5` for a trial). The task selects offers with a description that were never processed, failed before, or whose title or description changed (compared by SHA-256), and sends each one to the `listings-llm` alias through LangChain. The model returns a Pydantic-validated `Extraction`:
 
-- `description_md`: the description with Markdown formatting and the same words. The worker compares the words with the original; if any word changed or the text was cut for length, the Markdown is dropped and only the facts are kept (counted as "Markdown rejected" in Grafana).
+- `headings` and `bullets`: the numbers of the description lines that are section headings and enumeration items. The model never rewrites text. The program builds `description_md` from the original lines (bold headings, `-` bullets, long lines cut at sentence ends), so no word can change. Descriptions longer than 6,000 characters are sent cut; the rest shows as plain paragraphs.
 - `balcony`, `parking`, `elevator`, `monthly_fee_pln`, `property_condition`: filled only when the text states it. `NULL` means the description does not say, which is different from "no".
 - `highlights`: up to 8 label and value rows for the "key features" table.
 

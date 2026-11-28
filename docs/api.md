@@ -44,7 +44,7 @@ The response is `{ items, page, pageSize, totalItems, totalPages }`. Invalid val
 
 ## Extracted fields
 
-`GET /api/listings/{id}` adds `descriptionMarkdown` (the description with Markdown formatting and unchanged wording) and `features` (`balcony`, `parking`, `elevator`, `monthlyFeePln`, `condition`, `highlights`). Both are `null` until the [enrichment worker](infrastructure.md#llm-enrichment) has processed the offer, and `descriptionMarkdown` stays `null` when the model changed the wording. A fact inside `features` is `null` when the description does not state it.
+`GET /api/listings/{id}` adds `descriptionMarkdown` (the same description with headings in bold and enumerations as `-` bullets) and `features` (`balcony`, `parking`, `elevator`, `monthlyFeePln`, `condition`, `highlights`). Both are `null` until the [enrichment worker](infrastructure.md#llm-enrichment) has processed the offer. A fact inside `features` is `null` when the description does not state it.
 
 ## Contract rules for the frontend
 

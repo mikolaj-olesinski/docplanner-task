@@ -1,4 +1,4 @@
-"""LLM enrichment: tidy Markdown text and structured facts from each offer description.
+"""LLM enrichment: Markdown layout and structured facts from each offer description.
 
 One model call per offer returns a validated `Extraction`. The result is stored once, so the
 API and the pages never call the model. Unknown facts stay None (NULL in MySQL).
@@ -22,14 +22,14 @@ from pipeline import ENRICH_QUEUE, ENRICH_TASK, app, database
 LOGGER = logging.getLogger(__name__)
 MODEL_ALIAS = "listings-llm"
 THREADS = 4
-# Offers longer than this are cut before sending; a cut text cannot be checked, so it gets no Markdown.
+# Only this much of a description is sent to the model; the rest is shown as plain paragraphs.
 MAX_CHARS = 6000
 
-SYSTEM_PROMPT = """You process one Polish real estate offer. Return the requested fields.
+SYSTEM_PROMPT = """You process one Polish real estate offer. The description is given as numbered lines like "[3] text".
 
-description_md: the offer description with Markdown formatting only. Keep EVERY word, in the same order and with the same spelling.
-Do not translate, summarize, correct, add or remove words. You may split paragraphs, turn enumerations into "- " bullet lists
-and make short section labels bold with **. Do not use numbered lists, headings or tables.
+Layout: say which line numbers are section headings (a short label such as "Lokalizacja:" or "OPIS MIESZKANIA") and which
+are items of an enumeration (features, rooms, equipment, one per line). Every other line is a normal paragraph. You never
+rewrite the text; the program formats it from your line numbers.
 
 Facts: fill balcony, parking, elevator, monthly_fee_pln and property_condition only when the text says so explicitly.
 Use null when the text does not mention it. "No balcony" is false; silence is null. Balcony includes loggia and terrace.
@@ -47,7 +47,8 @@ class Highlight(BaseModel):
 
 
 class Extraction(BaseModel):
-    description_md: str
+    headings: list[int] = Field(default_factory=list, description="Numbers of lines that are section headings")
+    bullets: list[int] = Field(default_factory=list, description="Numbers of lines that are items of an enumeration")
     balcony: bool | None = None
     parking: bool | None = None
     elevator: bool | None = None
@@ -61,19 +62,69 @@ class Outcome:
     listing_id: int
     source_hash: str
     extraction: Extraction | None = None
-    text_kept: bool = False
+    markdown: str | None = None
     error: str | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
 
 
-def words(text):
-    return re.findall(r"\w+", text.lower())
+BULLET_MARKER = re.compile(r"^[\s\-*•·–]+")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+LONG_LINE = 400
 
 
-def preserves_text(original, markdown):
-    """True when Markdown only added formatting: the same words in the same order."""
-    return words(original) == words(markdown)
+@dataclass
+class Unit:
+    text: str
+    # False for a sentence cut from a long line: it continues the previous paragraph.
+    new_paragraph: bool = True
+
+
+def split_units(description):
+    """Cut a description into the lines the model numbers. Long lines are cut at sentence ends."""
+    units = []
+    for line in description.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = SENTENCE_END.split(line) if len(line) > LONG_LINE else [line]
+        units.extend(Unit(part, new_paragraph=index == 0) for index, part in enumerate(parts))
+    return units
+
+
+def numbered(units):
+    """The text sent to the model, cut at MAX_CHARS. Lines past the cut stay plain paragraphs."""
+    lines, used = [], 0
+    for number, unit in enumerate(units, 1):
+        used += len(unit.text)
+        if lines and used > MAX_CHARS:
+            break
+        lines.append(f"[{number}] {unit.text}")
+    return "\n".join(lines)
+
+
+def render_markdown(units, headings, bullets):
+    """Format the original lines. Only list markers are stripped, so no word can change."""
+    blocks, kind = [], None
+    for number, unit in enumerate(units, 1):
+        text = unit.text.replace("**", "")
+        if number in headings:
+            blocks.append(f"**{text}**")
+            kind = "heading"
+        elif number in bullets:
+            item = f"- {BULLET_MARKER.sub('', text) or text}"
+            if kind == "bullet":
+                blocks[-1] += "\n" + item
+            else:
+                blocks.append(item)
+            kind = "bullet"
+        else:
+            if kind == "paragraph" and not unit.new_paragraph:
+                blocks[-1] += " " + text
+            else:
+                blocks.append(text)
+            kind = "paragraph"
+    return "\n\n".join(blocks)
 
 
 def source_hash(title, description):
@@ -103,14 +154,15 @@ def extract(chain, listing_id, title, description):
     """Run one offer through the chain. Never raises: a failure is returned as an outcome."""
     digest = source_hash(title, description)
     try:
-        result = chain.invoke({"title": title, "description": description[:MAX_CHARS]})
+        units = split_units(description)
+        result = chain.invoke({"title": title, "description": numbered(units)})
         parsed = result["parsed"]
         if parsed is None:
             raise ValueError(f"Model output did not match the schema: {result.get('parsing_error')}")
         usage = getattr(result["raw"], "usage_metadata", None) or {}
         outcome = Outcome(listing_id, digest, parsed, prompt_tokens=usage.get("input_tokens", 0),
                           completion_tokens=usage.get("output_tokens", 0))
-        outcome.text_kept = len(description) <= MAX_CHARS and preserves_text(description, parsed.description_md)
+        outcome.markdown = render_markdown(units, set(parsed.headings), set(parsed.bullets))
         return outcome
     except Exception as exc:  # One bad offer must not stop the batch.
         LOGGER.warning("Enrichment failed for listing %s: %s", listing_id, exc)
@@ -137,7 +189,7 @@ def enrichment_row(outcome, model):
                 outcome.error, 0, 0)
     highlights = json.dumps([item.model_dump() for item in found.highlights], ensure_ascii=False)
     return (outcome.listing_id, outcome.source_hash, "succeeded", model,
-            found.description_md if outcome.text_kept else None,
+            outcome.markdown,
             found.balcony, found.parking, found.elevator, found.monthly_fee_pln, found.property_condition,
             highlights, None, outcome.prompt_tokens, outcome.completion_tokens)
 
@@ -173,13 +225,12 @@ def run(run_id, chain=None, limit=None, model=None):
             "selected": len(outcomes),
             "succeeded": sum(outcome.extraction is not None for outcome in outcomes),
             "failed": sum(outcome.extraction is None for outcome in outcomes),
-            "text_rejected": sum(outcome.extraction is not None and not outcome.text_kept for outcome in outcomes),
             "prompt_tokens": sum(outcome.prompt_tokens for outcome in outcomes),
             "completion_tokens": sum(outcome.completion_tokens for outcome in outcomes),
         }
         cursor.execute(
-            "INSERT INTO enrichment_runs (id, selected, succeeded, failed, text_rejected, prompt_tokens, "
-            "completion_tokens, model, started_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO enrichment_runs (id, selected, succeeded, failed, prompt_tokens, "
+            "completion_tokens, model, started_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (run_id, *counts.values(), model, started_at),
         )
         connection.commit()

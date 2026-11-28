@@ -23,7 +23,7 @@ Fixes for known problems in the source data:
 
 ## 3. Cleaner descriptions
 
-**Done in part:** the same worker returns the description as Markdown with unchanged wording, and the offer page shows it. The short summary is not implemented.
+**Done in part:** the same worker marks headings and bullet lines, and the program renders the description as Markdown with unchanged wording, and the offer page shows it. The short summary is not implemented.
 
 Advertiser text is often in capitals, repeats the title, or contains boilerplate. An LLM step would produce a short summary and a cleaned description for display. The original text stays in the database and remains the input for extraction and search.
 
