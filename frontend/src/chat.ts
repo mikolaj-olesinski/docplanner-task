@@ -55,6 +55,7 @@ export async function sendMessage(
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  let finished = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -63,9 +64,14 @@ export async function sendMessage(
     while ((end = buffer.indexOf("\n\n")) >= 0) {
       const parsed = parseEvent(buffer.slice(0, end));
       buffer = buffer.slice(end + 2);
-      if (parsed) onEvent(parsed);
+      if (parsed) {
+        if (parsed.event === "done" || parsed.event === "error") finished = true;
+        onEvent(parsed);
+      }
     }
   }
+  // A stream that ends without "done" was cut off; do not show a half answer as a finished one.
+  if (!finished) throw new Error("Połączenie przerwane. Spróbuj ponownie.");
 }
 
 export interface ThreadInfo {

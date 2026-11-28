@@ -51,16 +51,17 @@ const districts = computed(() =>
 let controller: AbortController | undefined;
 async function load() {
   controller?.abort();
-  controller = new AbortController();
+  const mine = new AbortController();
+  controller = mine;
   loading.value = true;
   error.value = null;
   try {
     if (isMap.value) {
       // The map shows every match, so paging and sorting do not apply.
       const { page: _page, sort: _sort, view: _view, ...filtersOnly } = params.value;
-      points.value = await getMap(filtersOnly, controller.signal);
+      points.value = await getMap(filtersOnly, mine.signal);
     } else {
-      data.value = await getListings(params.value, controller.signal);
+      data.value = await getListings(params.value, mine.signal);
     }
   } catch (e) {
     if ((e as Error).name === "AbortError") return;
@@ -68,7 +69,7 @@ async function load() {
     points.value = null;
     error.value = (e as Error).message;
   } finally {
-    if (!controller.signal.aborted) loading.value = false;
+    if (!mine.signal.aborted) loading.value = false;
   }
 }
 watch(params, () => { syncForm(); load(); }, { immediate: true });

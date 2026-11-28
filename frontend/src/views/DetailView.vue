@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { ApiError, formatArea, formatDate, formatCondition, formatFact, formatFloor, formatMarket, formatPerM2, formatPrice, formatRooms, getListing, photoUrl, type ListingDetail } from "../api";
 import { parseMarkdown } from "../markdown";
 import FavoriteButton from "../components/FavoriteButton.vue";
@@ -11,6 +12,9 @@ const props = defineProps<{ id: string }>();
 const listing = ref<ListingDetail | null>(null);
 const error = ref<{ status: number; message: string } | null>(null);
 const active = ref(0);
+const router = useRouter();
+// A shared link has no history to go back to, so fall back to the list.
+const goBack = () => (window.history.state?.back ? router.back() : router.push("/"));
 
 watch(
   () => props.id,
@@ -80,7 +84,7 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <section class="detail">
-    <RouterLink to="/" class="back" @click.prevent="$router.back()">← Wróć do listy</RouterLink>
+    <RouterLink to="/" class="back" @click.prevent="goBack">← Wróć do listy</RouterLink>
 
     <p v-if="error" class="state error" role="alert">
       {{ error.status === 404 ? "Nie znaleziono tej oferty." : error.message }}

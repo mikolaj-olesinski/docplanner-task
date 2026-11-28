@@ -61,3 +61,11 @@ test("oferta bez ekstrakcji pokazuje oryginalny opis i bez tabeli cech", async (
   await expect(page.getByText("Drugi akapit z balkonem.")).toBeVisible();
   await expect(page.locator(".features")).toHaveCount(0);
 });
+
+test("„Wróć do listy” po wejściu z linku prowadzi na listę", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/oferty/1");
+  await page.getByRole("link", { name: /Wróć do listy/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(".card").first()).toBeVisible();
+});
