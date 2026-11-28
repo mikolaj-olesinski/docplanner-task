@@ -1,0 +1,68 @@
+import type { Page } from "@playwright/test";
+
+const make = (id: number, over: Record<string, unknown> = {}) => ({
+  id,
+  title: `Mieszkanie testowe ${id}`,
+  city: "Kraków",
+  district: "Podgórze",
+  pricePln: 500000 + id * 1000,
+  pricePerM2Pln: 15000,
+  areaM2: 40 + id,
+  rooms: 2,
+  floor: 1,
+  market: "secondary",
+  publishedAt: "2026-11-27T10:00:00+00:00",
+  mainPhoto: null,
+  ...over,
+});
+
+export const detail = (id: number, photos: number) => ({
+  ...make(id),
+  description: "Pierwszy akapit opisu.\n\nDrugi akapit z balkonem.",
+  advertiserType: "private",
+  source: "olx",
+  sourceUrl: "https://www.olx.pl/d/oferta/test",
+  photos: Array.from({ length: photos }, (_, i) => ({ url: `/fake/photo-${id}-${i}.svg`, sourceUrl: null })),
+  mainPhoto: photos ? { url: `/fake/photo-${id}-0.svg`, sourceUrl: null } : null,
+});
+
+export interface Seen { listings: URLSearchParams[] }
+
+/** Serves 45 offers (page size 20 -> 3 pages) and records every list request. */
+export async function mockApi(page: Page): Promise<Seen> {
+  const seen: Seen = { listings: [] };
+  const svg = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${color}"/></svg>`;
+
+  await page.route("**/fake/*.svg", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: svg(route.request().url().endsWith("-0.svg") ? "#3d7f89" : "#c58a3c") }),
+  );
+  await page.route("**/api/listings/filters", (route) =>
+    route.fulfill({
+      json: {
+        cities: ["Kraków"],
+        districts: [{ city: "Kraków", district: "Podgórze" }, { city: "Kraków", district: "Krowodrza" }],
+        pricePln: { min: 189000, max: 3600000 },
+        areaM2: { min: 15, max: 120 },
+        rooms: { min: 1, max: 5 },
+      },
+    }),
+  );
+  await page.route(/\/api\/listings\/\d+$/, (route) => {
+    const id = Number(route.request().url().split("/").pop());
+    if (id === 404) return route.fulfill({ status: 404, json: { title: "Not found", status: 404 } });
+    return route.fulfill({ json: detail(id, id === 2 ? 0 : 3) });
+  });
+  await page.route(/\/api\/listings(\?.*)?$/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    seen.listings.push(params);
+    const current = Number(params.get("page") ?? 1);
+    if (params.get("q") === "nic") {
+      return route.fulfill({ json: { items: [], page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } });
+    }
+    const first = (current - 1) * 20;
+    const count = Math.max(0, Math.min(20, 45 - first));
+    const items = Array.from({ length: count }, (_, i) => make(first + i + 1, { mainPhoto: i === 0 ? { url: "/fake/photo-main.svg", sourceUrl: null } : null }));
+    return route.fulfill({ json: { items, page: current, pageSize: 20, totalItems: 45, totalPages: 3 } });
+  });
+  return seen;
+}

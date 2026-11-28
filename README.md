@@ -14,6 +14,19 @@ dotnet run --project src/Docplanner.Listings.Api -- --urls http://localhost:5080
 
 Open [the health endpoint](http://localhost:5080/health) or run `curl --fail http://localhost:5080/health`.
 
+## Frontend
+
+The listings UI (Vue 3, Vite, TypeScript) is in `frontend/`: search, filters, sorting and paging on the list page, and a photo gallery on the offer page. The list state lives in the URL, so every search can be shared. Offers without photos show a placeholder.
+
+```sh
+cd frontend
+npm ci
+npm run dev       # http://localhost:5173, proxies /api to http://localhost:5080 (override with API_URL)
+npm test          # Playwright with a mocked API; needs `npx playwright install chromium` once
+```
+
+Compose also serves it: `docker compose up --build --detach --wait frontend` opens it at http://localhost:8080. nginx forwards `/api` to `API_UPSTREAM`, which defaults to an API running on the host at port 5080, because the API is not a Compose service yet. Screenshots in [docs/screenshots](docs/screenshots) come from the same mocked data (`npm run screenshots`).
+
 ## Import infrastructure
 
 The local Compose stack runs one Celery worker per source with RabbitMQ, MySQL, Prometheus, Grafana, and a LiteLLM proxy for AI features.
@@ -29,6 +42,7 @@ See [the infrastructure guide](docs/infrastructure.md) for the architecture, dat
 ## Repository
 
 - `src/Docplanner.Listings.Api/` contains the ASP.NET Core entry point.
+- `frontend/` contains the Vue listings UI and its Playwright tests.
 - [AGENTS.md](AGENTS.md) lists the local verification commands and shared workflow.
 - [docs/data-sources.md](docs/data-sources.md) compares the candidate data sources and the reasoning behind the choice.
 - [docs/skills.md](docs/skills.md) records the installed agent skills and upstream versions.

@@ -9,3 +9,8 @@ data/photos/
 TestResults/
 
 __pycache__/
+
+# Frontend
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
