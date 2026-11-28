@@ -33,6 +33,27 @@ class ScriptedModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=self.script.pop(0))])
 
 
+class StreamingModel(ScriptedModel):
+    """Streams each prepared answer in 3-character chunks, so markers can be cut in the middle."""
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        from langchain_core.messages import AIMessageChunk
+        from langchain_core.outputs import ChatGenerationChunk
+        message = self.script.pop(0)
+        self.calls.append(messages)
+        pieces = [message.content[i:i + 3] for i in range(0, len(message.content), 3)] or [""]
+        for i, piece in enumerate(pieces):
+            last = i == len(pieces) - 1
+            yield ChatGenerationChunk(message=AIMessageChunk(content=piece, tool_call_chunks=[
+                {"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": n}
+                for n, c in enumerate(message.tool_calls if last else [])]))
+
+
+def streaming_graph(script):
+    model = StreamingModel(script=script, calls=[])
+    return model, agent.build_graph(model, [search_listings], InMemorySaver())
+
+
 def call(name, args, id="c1"):
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": id}])
 
@@ -63,11 +84,17 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x["id"] for x in cited["listings"]], [12])
         self.assertEqual(cited["unverified"], [99])  # never shown by a tool, so it must not become a link
 
-    async def test_suggestions_are_emitted_and_not_reported_as_a_tool(self):
-        _, graph = make_graph([call("suggest_replies", {"options": ["do 600 tys.", "pomiń"]}), AIMessage(content="Jaki budżet?")])
+    async def test_options_line_becomes_buttons_and_is_never_shown(self):
+        _, graph = streaming_graph([AIMessage(content="Jaki budżet?\n[[opcje: do 600 tys. | pomiń]]")])
         events = await collect(graph, mode="advisor")
+        text = "".join(d["text"] for e, d in events if e == "token")
+        self.assertEqual(text.strip(), "Jaki budżet?")
         self.assertIn(("suggestions", {"options": ["do 600 tys.", "pomiń"]}), events)
-        self.assertNotIn("tool", [e for e, _ in events])
+
+    async def test_a_lone_bracket_in_the_answer_is_not_lost(self):
+        _, graph = streaming_graph([AIMessage(content="Cena [w PLN] i 2[")])
+        text = "".join(d["text"] for e, d in await collect(graph) if e == "token")
+        self.assertEqual(text, "Cena [w PLN] i 2[")
 
     async def test_mode_selects_the_prompt_and_profile_survives_in_state(self):
         model, graph = make_graph([call("set_profile", {"max_price": 600000}), AIMessage(content="Ok, ile pokoi?"),
@@ -100,13 +127,11 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         calls = AIMessage(content="", tool_calls=[
             {"name": "set_profile", "args": {"max_price": 700000}, "id": "a"},
             {"name": "search_listings", "args": {}, "id": "b"},
-            {"name": "suggest_replies", "args": {"options": ["tak"]}, "id": "c"},
         ])
         _, graph = make_graph([calls, AIMessage(content="Mam [#12].")])
         events = await collect(graph, mode="advisor")
         self.assertNotIn("error", [e for e, _ in events])
         self.assertEqual([x["id"] for x in events[-1][1]["listings"]], [12])
-        self.assertIn(("suggestions", {"options": ["tak"]}), events)
 
     async def test_a_thread_left_with_an_unanswered_tool_call_still_works(self):
         model, graph = make_graph([AIMessage(content="Dalej.")])
@@ -117,36 +142,15 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         sent = model.calls[0]
         self.assertEqual([m.type for m in sent[1:]], ["human", "ai", "tool", "human"])  # the gap was closed
 
-    async def test_text_of_two_model_calls_is_not_glued_together(self):
-        class Streaming(ScriptedModel):
-            def _stream(self, messages, stop=None, run_manager=None, **kwargs):
-                from langchain_core.messages import AIMessageChunk
-                from langchain_core.outputs import ChatGenerationChunk
-                message = self.script.pop(0)
-                yield ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_calls=message.tool_calls,
-                                                                 tool_call_chunks=[{"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i} for i, c in enumerate(message.tool_calls)]))
-        graph = agent.build_graph(Streaming(script=[AIMessage(content="Pytanie?", tool_calls=[{"name": "suggest_replies", "args": {"options": ["a"]}, "id": "x"}]),
-                                                    AIMessage(content="Dodatek.")], calls=[]), [search_listings], InMemorySaver())
-        text = "".join(d["text"] for e, d in await collect(graph) if e == "token")
-        self.assertEqual(text, "Pytanie?\n\nDodatek.")  # a question next to suggest_replies is kept
-
-    async def test_text_before_a_lookup_is_reset_but_a_question_with_buttons_is_kept(self):
-        def stream(script):
-            class Streaming(ScriptedModel):
-                def _stream(self, messages, stop=None, run_manager=None, **kwargs):
-                    from langchain_core.messages import AIMessageChunk
-                    from langchain_core.outputs import ChatGenerationChunk
-                    m = self.script.pop(0)
-                    yield ChatGenerationChunk(message=AIMessageChunk(content=m.content, tool_call_chunks=[
-                        {"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i} for i, c in enumerate(m.tool_calls)]))
-            return agent.build_graph(Streaming(script=script, calls=[]), [search_listings], InMemorySaver())
-
+    async def test_text_before_a_lookup_is_reset_and_citations_use_the_final_answer(self):
         lookup = AIMessage(content="Już szukam.", tool_calls=[{"name": "search_listings", "args": {}, "id": "x"}])
-        events = await collect(stream([lookup, AIMessage(content="Wynik.")]))
-        self.assertEqual([e for e, _ in events if e in ("token", "reset")], ["token", "reset", "token"])
-        question = AIMessage(content="Jaki budżet?", tool_calls=[{"name": "suggest_replies", "args": {"options": ["a"]}, "id": "y"}])
-        events = await collect(stream([question, AIMessage(content="")]), thread="t-2")
-        self.assertNotIn("reset", [e for e, _ in events])
+        _, graph = streaming_graph([lookup, AIMessage(content="Polecam [#12].\n[[opcje: Zawęź wyszukiwanie | Pokaż podobne]]")])
+        events = await collect(graph)
+        order = [e for e, _ in events if e in ("token", "reset")]
+        self.assertEqual(order.count("reset"), 1)
+        self.assertEqual(order[order.index("reset") - 1], "token")  # the first text was shown, then taken back
+        self.assertEqual(events[-1][1]["listings"][0]["id"], 12)  # buttons after results no longer hide the cards
+        self.assertEqual([e for e, _ in events if e == "suggestions"], ["suggestions"])
 
     def test_tool_payload_accepts_text_blocks(self):
         message = ToolMessage(content=[{"type": "text", "text": '{"id": 1, "title": "x"}'}], tool_call_id="1")
@@ -237,8 +241,7 @@ class HttpTests(unittest.TestCase):
     def test_conversations_are_listed_restored_and_deleted(self):
         offer_call = call("search_listings", {})
         client, _, _ = self.client(script=[offer_call, AIMessage(content="Polecam [#12] oraz [#99]."),
-                                            AIMessage(content="Dalej?", tool_calls=[{"name": "suggest_replies", "args": {"options": ["tak", "nie"]}, "id": "s1"}]),
-                                            AIMessage(content="")])
+                                            AIMessage(content="Dalej?\n[[opcje: tak | nie]]")])
         self.ask(client, "Szukam   mieszkania w Podgórzu, najlepiej z balkonem i garażem pod blokiem, proszę")
         self.ask(client, "dzięki", thread="thread-0002", mode="advisor")
 

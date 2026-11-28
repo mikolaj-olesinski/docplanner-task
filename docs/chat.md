@@ -38,16 +38,16 @@ The MCP server is a separate process on purpose: the tools can be reused by any 
 
 `get_my_favorites` and `recommend_for_me` take no arguments. Who the visitor is never passes through the model: the chat service puts the session token into a context variable for the turn, the MCP client adds it to every request as the `X-Session-Token` header (`identity.py`), and the tool reads the header and calls the API with it as the session cookie. A tool call cannot ask for another user's data because there is no user parameter to fill in.
 
-The agent also has two local tools: `set_profile` (saves what the user wants into the graph state) and `suggest_replies` (answer buttons shown under a question).
+The agent also has one local tool: `set_profile` (saves what the user wants into the graph state). Answer buttons are not a tool: the model ends a question with a last line `[[opcje: a | b | c]]`, the service cuts it from the stream and sends it as a `suggestions` event (one model call less, and no repeated question).
 
 ## The agent
 
-One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite checkpointer (`langgraph-checkpoint-sqlite`) keyed by user and `threadId`. A turn is limited to 12 graph steps and 900 output tokens.
+One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite checkpointer (`langgraph-checkpoint-sqlite`) keyed by user and `threadId`. A turn is limited to 20 graph steps and 900 output tokens.
 
 - `mode` is part of the state and only changes the system prompt. *Advisor* asks one question per message (budget, rooms, district, must-haves, fee), saves each answer with `set_profile`, searches once enough is known and offers to narrow or show similar offers. *Conversation* picks tools freely.
 - The profile is injected into the system prompt on every call, so it survives the history limit (the last 16 messages are sent to the model).
 - Both modes ask at most one follow-up question at a time, and show results after two questions.
-- A turn that stops half way (the browser left, a tool failed) must not break the thread: before each model call, tool calls without a result get a placeholder result, because providers reject such a history. The model is told to write no text before a tool call; text it still writes before a lookup is discarded with a `reset` event, and text of separate model calls is separated by a blank line.
+- A turn that stops half way (the browser left, a tool failed) must not break the thread: before each model call, tool calls without a result get a placeholder result, because providers reject such a history. The model is told to write no text before a tool call; text it still writes before a lookup is discarded with a `reset` event.
 - The system prompt lists the visitor's favorites (up to 10, refreshed on every turn) and tells the model to use them as hints about taste, never as hard filters, and to call `get_my_favorites` or `recommend_for_me` when they are mentioned. Favorites may be cited without a tool call.
 
 ## Sessions and memory
