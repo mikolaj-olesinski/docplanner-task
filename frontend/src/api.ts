@@ -27,7 +27,19 @@ export interface Features {
   highlights: { label: string; value: string }[];
 }
 
+export interface MapPoint {
+  id: number;
+  title: string;
+  latitude: number;
+  longitude: number;
+  pricePln: number | null;
+  areaM2: number | null;
+  rooms: number | null;
+}
+
 export interface ListingDetail extends ListingSummary {
+  latitude: number | null;
+  longitude: number | null;
   description: string | null;
   advertiserType: string | null;
   source: string;
@@ -80,6 +92,8 @@ async function get<T>(path: string, params?: Record<string, string>, signal?: Ab
 
 export const getListings = (params: Record<string, string>, signal?: AbortSignal) =>
   get<Page>("/listings", params, signal);
+export const getMap = (params: Record<string, string>, signal?: AbortSignal) =>
+  get<MapPoint[]>("/listings/map", params, signal);
 export const getListing = (id: string, signal?: AbortSignal) => get<ListingDetail>(`/listings/${id}`, undefined, signal);
 export const getFilters = () => get<Filters>("/listings/filters");
 

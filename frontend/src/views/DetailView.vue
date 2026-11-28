@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { ApiError, formatArea, formatDate, formatCondition, formatFact, formatFloor, formatMarket, formatPerM2, formatPrice, formatRooms, getListing, photoUrl, type ListingDetail } from "../api";
 import { parseMarkdown } from "../markdown";
 import PhotoFrame from "../components/PhotoFrame.vue";
+// Leaflet is loaded only when the page has a map to show.
+const ListingsMap = defineAsyncComponent(() => import("../components/ListingsMap.vue"));
 
 const props = defineProps<{ id: string }>();
 const listing = ref<ListingDetail | null>(null);
@@ -43,6 +45,13 @@ const blocks = computed(() => {
   const l = listing.value;
   if (l?.descriptionMarkdown) return parseMarkdown(l.descriptionMarkdown);
   return (l?.description ?? "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => ({ list: false, items: [[{ text: p, bold: false }]] }));
+});
+// The page's own offer as the only point of the map; offers without coordinates have no map.
+const mapPoints = computed(() => {
+  const l = listing.value;
+  return l && l.latitude != null && l.longitude != null
+    ? [{ id: l.id, title: l.title, latitude: l.latitude, longitude: l.longitude, pricePln: l.pricePln, areaM2: l.areaM2, rooms: l.rooms }]
+    : [];
 });
 const facts = computed(() => {
   const f = listing.value?.features;
@@ -122,6 +131,12 @@ function onKey(e: KeyboardEvent) {
         <dl class="specs">
           <div v-for="[label, value] in facts" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
         </dl>
+      </section>
+
+      <section v-if="mapPoints.length" class="location" aria-labelledby="location-title">
+        <h2 id="location-title">Lokalizacja</h2>
+        <p class="muted note">Portale podają przybliżone położenie, więc pinezka może być oddalona od budynku.</p>
+        <ListingsMap :points="mapPoints" single />
       </section>
 
       <article class="description">

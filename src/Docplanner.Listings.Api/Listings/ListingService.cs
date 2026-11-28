@@ -15,6 +15,9 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
 
     private const string SummaryColumns = "l.id, l.title, l.city, l.district, l.price_pln, l.price_per_m2_pln, l.area_m2, l.rooms, l.floor, l.market, l.published_at";
 
+    // The map shows every match at once, so the response is capped to stay small.
+    private const int MaxMapPoints = 1000;
+
     // A word between double quotes is a phrase. With the ngram parser every one of its
     // n-grams must follow the previous one, so "krak" matches "Kraków" but not "krakers".
     private const string Match = "MATCH(l.title, l.description) AGAINST (@search IN BOOLEAN MODE)";
@@ -23,28 +26,7 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
     public async Task<ListingPage> SearchAsync(ListingQuery query, CancellationToken cancellationToken)
     {
         var terms = ListingQuery.SearchTerms(query.Q);
-        var where = new StringBuilder("WHERE 1 = 1");
-        var parameters = new DynamicParameters();
-
-        if (terms.Count > 0)
-        {
-            parameters.Add("search", string.Join(' ', terms.Select(term => $"+\"{term}\"")));
-            where.Append(" AND ").Append(Match);
-        }
-
-        AddFilter(where, parameters, "l.city = @city", "city", query.City);
-        AddFilter(where, parameters, "l.district = @district", "district", query.District);
-        AddFilter(where, parameters, "l.price_pln >= @minPrice", "minPrice", query.MinPrice);
-        AddFilter(where, parameters, "l.price_pln <= @maxPrice", "maxPrice", query.MaxPrice);
-        AddFilter(where, parameters, "l.area_m2 >= @minArea", "minArea", query.MinArea);
-        AddFilter(where, parameters, "l.area_m2 <= @maxArea", "maxArea", query.MaxArea);
-        AddFilter(where, parameters, "l.rooms >= @minRooms", "minRooms", query.MinRooms);
-        AddFilter(where, parameters, "l.rooms <= @maxRooms", "maxRooms", query.MaxRooms);
-        AddFilter(where, parameters, "e.balcony = @balcony", "balcony", query.Balcony);
-        AddFilter(where, parameters, "e.parking = @parking", "parking", query.Parking);
-        AddFilter(where, parameters, "e.elevator = @elevator", "elevator", query.Elevator);
-        AddFilter(where, parameters, "e.monthly_fee_pln <= @maxFee", "maxFee", query.MaxFee);
-        AddFilter(where, parameters, "l.market = @market", "market", query.MarketFilter()?.ToString().ToLowerInvariant());
+        var (where, parameters) = BuildWhere(query, terms);
 
         var sort = query.SortOrder() ?? (terms.Count > 0 ? ListingSort.Relevance : ListingSort.Newest);
         // The id is the last key so that pages never overlap or skip offers that tie.
@@ -79,6 +61,48 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                     cancellationToken: cancellationToken))).ToDictionary(photo => photo.ListingId, photo => photo.ToPhoto());
         var items = rows.Select(row => row.ToSummary(mainPhotos.GetValueOrDefault(row.Id))).ToList();
         return new ListingPage(items, query.Page, query.PageSize, total, (total + query.PageSize - 1) / query.PageSize);
+    }
+
+    /// <summary>Builds the WHERE clause shared by the list and the map, so both show the same offers.</summary>
+    private static (StringBuilder Where, DynamicParameters Parameters) BuildWhere(ListingQuery query, IReadOnlyList<string> terms)
+    {
+        var where = new StringBuilder("WHERE 1 = 1");
+        var parameters = new DynamicParameters();
+
+        if (terms.Count > 0)
+        {
+            parameters.Add("search", string.Join(' ', terms.Select(term => $"+\"{term}\"")));
+            where.Append(" AND ").Append(Match);
+        }
+
+        AddFilter(where, parameters, "l.city = @city", "city", query.City);
+        AddFilter(where, parameters, "l.district = @district", "district", query.District);
+        AddFilter(where, parameters, "l.price_pln >= @minPrice", "minPrice", query.MinPrice);
+        AddFilter(where, parameters, "l.price_pln <= @maxPrice", "maxPrice", query.MaxPrice);
+        AddFilter(where, parameters, "l.area_m2 >= @minArea", "minArea", query.MinArea);
+        AddFilter(where, parameters, "l.area_m2 <= @maxArea", "maxArea", query.MaxArea);
+        AddFilter(where, parameters, "l.rooms >= @minRooms", "minRooms", query.MinRooms);
+        AddFilter(where, parameters, "l.rooms <= @maxRooms", "maxRooms", query.MaxRooms);
+        AddFilter(where, parameters, "e.balcony = @balcony", "balcony", query.Balcony);
+        AddFilter(where, parameters, "e.parking = @parking", "parking", query.Parking);
+        AddFilter(where, parameters, "e.elevator = @elevator", "elevator", query.Elevator);
+        AddFilter(where, parameters, "e.monthly_fee_pln <= @maxFee", "maxFee", query.MaxFee);
+        AddFilter(where, parameters, "l.market = @market", "market", query.MarketFilter()?.ToString().ToLowerInvariant());
+
+        return (where, parameters);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MapPoint>> GetMapAsync(ListingQuery query, CancellationToken cancellationToken)
+    {
+        var (where, parameters) = BuildWhere(query, ListingQuery.SearchTerms(query.Q));
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<MapRow>(
+            new CommandDefinition(
+                $"SELECT l.id, l.title, l.latitude, l.longitude, l.price_pln, l.area_m2, l.rooms FROM listings l {Join} {where} AND l.latitude IS NOT NULL AND l.longitude IS NOT NULL ORDER BY l.id DESC LIMIT {MaxMapPoints}",
+                parameters,
+                cancellationToken: cancellationToken));
+        return rows.Select(row => new MapPoint((long)row.Id, row.Title, row.Latitude, row.Longitude, row.PricePln, row.AreaM2, row.Rooms)).ToList();
     }
 
     /// <inheritdoc />
@@ -165,6 +189,8 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
         public ListingSummary ToSummary(Photo? mainPhoto) =>
             new((long)Id, Title, City, District, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor, ParseEnum<Market>(Market), Utc(PublishedAt), mainPhoto);
     }
+
+    private sealed record MapRow(ulong Id, string Title, decimal Latitude, decimal Longitude, decimal? PricePln, decimal? AreaM2, byte? Rooms);
 
     private sealed record DetailRow(
         ulong Id, string Title, string? Description, string? City, string? District, decimal? Latitude, decimal? Longitude,

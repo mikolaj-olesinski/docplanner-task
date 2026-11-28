@@ -10,6 +10,8 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages a
 | `/oferty/:id` | `views/DetailView.vue` | Photo gallery, price, area, rooms, floor, location, the full description, and a link to the original offer |
 
 - The state of the list page lives in the URL query (`q`, `city`, `minPrice`, `sort`, `page`, and so on), the same names as the [API parameters](api.md#query-parameters-of-get-apilistings). A search can be shared or reloaded as is, and the back button restores it.
+- The list has two views, **Lista** and **Mapa** (`view=map` in the URL). The map (`components/ListingsMap.vue`, Leaflet with OpenStreetMap tiles, no API key) shows a price pin for every offer matching the current filters, not only the current page: it calls `GET /api/listings/map` with the same filters and ignores `page` and `sort`. A pin opens a popup with a link to the offer. Offers without coordinates have no pin, so the map count can be lower than the list count. Leaflet is loaded only when a map is shown.
+- The offer page shows a small map of the offer's location when the API returned coordinates. Portals publish approximate positions, and the page says so.
 - `src/api.ts` holds the response types and the fetch helpers. It is the only place that knows the API paths.
 - Missing values are shown as a dash. An offer without photos shows a placeholder (`components/PhotoFrame.vue`).
 - Photo URLs from the API are used as given. Stored photos are paths on the API, so they go through the same `/api` proxy as the data.
@@ -31,4 +33,4 @@ The API must be reachable on port 5080; see the [API guide](api.md#run-it). With
 npm test           # Playwright against a mocked API (tests/fixtures.ts)
 ```
 
-Run `npx playwright install chromium` once first. The tests cover search, filters, sorting, paging, URL state, the detail page, and the no-photo case. `npm run screenshots` regenerates the images in [`screenshots/`](screenshots) from the same mocked data.
+Run `npx playwright install chromium` once first. The tests cover search, filters, sorting, paging, URL state, the map view and its filters, the detail page (with and without a map), and the no-photo case. The tests replace the OpenStreetMap tiles with a blank image, so they need no network. `npm run screenshots` regenerates the images in [`screenshots/`](screenshots) from the same mocked data.

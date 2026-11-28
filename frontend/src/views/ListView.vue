@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { getFilters, getListings, type Filters, type Page } from "../api";
+import { getFilters, getListings, getMap, type Filters, type MapPoint, type Page } from "../api";
 import ListingCard from "../components/ListingCard.vue";
+// Leaflet is loaded only when the map is opened.
+const ListingsMap = defineAsyncComponent(() => import("../components/ListingsMap.vue"));
 
 const route = useRoute();
 const router = useRouter();
@@ -18,6 +20,7 @@ const params = computed(() => {
   }
   return out;
 });
+const isMap = computed(() => params.value.view === "map");
 const page = computed(() => Math.max(1, Number(params.value.page) || 1));
 
 const form = ref<Record<Field, string>>(Object.fromEntries(FIELDS.map((f) => [f, ""])) as Record<Field, string>);
@@ -28,6 +31,7 @@ syncForm();
 
 const filters = ref<Filters | null>(null);
 const data = ref<Page | null>(null);
+const points = ref<MapPoint[] | null>(null);
 const error = ref<string | null>(null);
 const loading = ref(false);
 const showFilters = ref(false);
@@ -51,10 +55,17 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    data.value = await getListings(params.value, controller.signal);
+    if (isMap.value) {
+      // The map shows every match, so paging and sorting do not apply.
+      const { page: _page, sort: _sort, view: _view, ...filtersOnly } = params.value;
+      points.value = await getMap(filtersOnly, controller.signal);
+    } else {
+      data.value = await getListings(params.value, controller.signal);
+    }
   } catch (e) {
     if ((e as Error).name === "AbortError") return;
     data.value = null;
+    points.value = null;
     error.value = (e as Error).message;
   } finally {
     if (!controller.signal.aborted) loading.value = false;
@@ -69,6 +80,7 @@ function apply(extra: Record<string, string> = {}) {
     const value = String(form.value[f] ?? "").trim();
     if (value) query[f] = value;
   }
+  if (isMap.value) query.view = "map";
   Object.assign(query, extra);
   router.push({ query });
 }
@@ -77,7 +89,11 @@ function goToPage(p: number) {
   window.scrollTo({ top: 0 });
 }
 function reset() {
-  router.push({ query: {} });
+  router.push({ query: isMap.value ? { view: "map" } : {} });
+}
+function setView(view: "list" | "map") {
+  const { page: _page, view: _view, ...rest } = params.value;
+  router.push({ query: view === "map" ? { ...rest, view } : rest });
 }
 function onCityChange() {
   if (!districts.value.some((d) => d.district === form.value.district)) form.value.district = "";
@@ -179,10 +195,15 @@ const pageList = computed(() => {
       <div class="results" :aria-busy="loading">
         <div class="bar">
           <p class="count" role="status">
-            <template v-if="data">{{ data.totalItems }} {{ data.totalItems === 1 ? "oferta" : "ofert" }}</template>
+            <template v-if="isMap && points">{{ points.length }} {{ points.length === 1 ? "oferta" : "ofert" }} na mapie</template>
+            <template v-else-if="data && !isMap">{{ data.totalItems }} {{ data.totalItems === 1 ? "oferta" : "ofert" }}</template>
             <template v-else-if="loading">Ładowanie…</template>
           </p>
-          <label class="sort">Sortuj
+          <div class="views" role="group" aria-label="Widok wyników">
+            <button type="button" class="ghost" :class="{ current: !isMap }" :aria-pressed="!isMap" @click="setView('list')">Lista</button>
+            <button type="button" class="ghost" :class="{ current: isMap }" :aria-pressed="isMap" @click="setView('map')">Mapa</button>
+          </div>
+          <label v-if="!isMap" class="sort">Sortuj
             <select v-model="sortValue">
               <option value="">{{ hasQuery ? "Najtrafniejsze" : "Najnowsze" }}</option>
               <option v-if="hasQuery" value="newest">Najnowsze</option>
@@ -197,7 +218,13 @@ const pageList = computed(() => {
         <p v-if="error" class="state error" role="alert">
           {{ error }} <button type="button" class="ghost" @click="load">Spróbuj ponownie</button>
         </p>
-        <template v-else-if="data">
+        <template v-else-if="isMap && points">
+          <p v-if="!points.length" class="state">
+            Brak ofert z lokalizacją dla tych kryteriów. <button type="button" class="ghost" @click="reset">Wyczyść filtry</button>
+          </p>
+          <ListingsMap v-else :points="points" :class="{ stale: loading }" />
+        </template>
+        <template v-else-if="data && !isMap">
           <p v-if="!data.items.length" class="state">
             Brak ofert dla tych kryteriów. <button type="button" class="ghost" @click="reset">Wyczyść filtry</button>
           </p>
@@ -213,7 +240,7 @@ const pageList = computed(() => {
             <button type="button" class="ghost" :disabled="page >= data.totalPages" @click="goToPage(page + 1)">Następna</button>
           </nav>
         </template>
-        <div v-else-if="loading" class="grid skeleton" aria-hidden="true"><div v-for="n in 6" :key="n" class="card ghosted"></div></div>
+        <div v-else-if="loading && !isMap" class="grid skeleton" aria-hidden="true"><div v-for="n in 6" :key="n" class="card ghosted"></div></div>
       </div>
     </div>
   </section>
