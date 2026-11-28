@@ -16,6 +16,11 @@ This is a six-hour real estate listings take-home exercise. The backend uses ASP
 - Merge pull requests with **squash and merge**, so each change lands on `main` as one commit.
 - Delete the branch after its pull request is merged, both on GitHub and locally.
 
+## Commits
+
+- Write commit messages in English.
+- Commit as the repository owner: set the author to Mikołaj Olesiński `<137785302+mikolaj-olesinski@users.noreply.github.com>` (for example with `git -c user.name=... -c user.email=... commit`). Keep Claude as a `Co-Authored-By` trailer, never as the author.
+
 ## Verify and hand off
 
 Run the commands from the repository root. Apply `dotnet format Docplanner.Listings.slnx` if C# formatting needs correction.
