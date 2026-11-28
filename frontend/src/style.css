@@ -92,7 +92,11 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .specs div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .specs dt { color: var(--muted); } .specs dd { margin: 0; font-weight: 600; text-align: right; }
 .link-button { display: block; text-align: center; padding: 12px; border-radius: 6px; }
+.features { max-width: 72ch; margin-top: 36px; }
+.features h2 { margin-bottom: 4px; }
+.features .note { margin: 0 0 8px; font-size: 0.9em; }
 .description { max-width: 72ch; margin-top: 36px; }
+.description ul { padding-left: 1.2em; }
 .description h2 { margin-bottom: 12px; }
 .description p { white-space: pre-line; }
 .muted { color: var(--muted); }
@@ -106,3 +110,6 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
   .bar { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) { .card { transition: border-color 0.15s; } }
+
+.filters .check { display: flex; align-items: center; gap: 8px; }
+.hint { margin: 4px 0 0; font-size: 0.85em; color: var(--muted); }

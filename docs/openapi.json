@@ -149,6 +149,45 @@
             }
           },
           {
+            "name": "balcony",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers whose description says there is a balcony, loggia or terrace. Unprocessed offers are excluded.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "parking",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers with a garage or parking space.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "elevator",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers in a building with an elevator.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "maxFee",
+            "in": "query",
+            "description": "Highest monthly building fee in PLN. Offers without a stated fee are excluded.",
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Sort order: \u0060relevance\u0060, \u0060newest\u0060, \u0060priceAsc\u0060, \u0060priceDesc\u0060, \u0060pricePerM2Asc\u0060 or \u0060areaDesc\u0060. Defaults to \u0060relevance\u0060 when \u0060q\u0060 is given, otherwise \u0060newest\u0060.",
@@ -315,6 +354,24 @@
         },
         "description": "A district and the city it belongs to."
       },
+      "Highlight": {
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Feature name, e.g. \u0060Balkon\u0060."
+          },
+          "value": {
+            "type": "string",
+            "description": "Feature value, e.g. \u0060tak, po\u0142udniowy\u0060."
+          }
+        },
+        "description": "One row of the \u0022key features\u0022 table."
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -384,7 +441,9 @@
           "firstSeenAt",
           "updatedAt",
           "mainPhoto",
-          "photos"
+          "photos",
+          "descriptionMarkdown",
+          "features"
         ],
         "type": "object",
         "properties": {
@@ -557,9 +616,90 @@
               "$ref": "#/components/schemas/Photo"
             },
             "description": "All photos in display order; the first one is the main photo."
+          },
+          "descriptionMarkdown": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The description with Markdown formatting and the same words, or null when it has not been processed or the model changed the wording."
+          },
+          "features": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Facts extracted from the description, or null when the offer has not been processed.",
+                "$ref": "#/components/schemas/ListingFeatures"
+              }
+            ]
           }
         },
         "description": "An offer with everything the detail page shows."
+      },
+      "ListingFeatures": {
+        "required": [
+          "balcony",
+          "parking",
+          "elevator",
+          "monthlyFeePln",
+          "condition",
+          "highlights"
+        ],
+        "type": "object",
+        "properties": {
+          "balcony": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Has a balcony, loggia or terrace."
+          },
+          "parking": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Has a garage or parking space."
+          },
+          "elevator": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "The building has an elevator."
+          },
+          "monthlyFeePln": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "Monthly building fee in PLN.",
+            "format": "double"
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "State of the flat.",
+                "$ref": "#/components/schemas/PropertyCondition"
+              }
+            ]
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "description": "Rows of the \u0022key features\u0022 table."
+          }
+        },
+        "description": "Facts a language model read from the description. A fact the text does not state is \u0060null\u0060, which is not the same as \u0022no\u0022."
       },
       "ListingFilters": {
         "required": [
@@ -845,6 +985,15 @@
             ]
           }
         }
+      },
+      "PropertyCondition": {
+        "enum": [
+          "toRenovate",
+          "good",
+          "renovated",
+          "new",
+          null
+        ]
       },
       "RangeOfdecimal": {
         "required": [

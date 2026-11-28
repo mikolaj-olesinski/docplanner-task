@@ -14,6 +14,10 @@ namespace Docplanner.Listings.Api.Listings;
 /// <param name="MinRooms">Fewest rooms.</param>
 /// <param name="MaxRooms">Most rooms.</param>
 /// <param name="Market">Only <c>primary</c> or only <c>secondary</c> market offers.</param>
+/// <param name="Balcony"><c>true</c> keeps only offers whose description says there is a balcony, loggia or terrace. Unprocessed offers are excluded.</param>
+/// <param name="Parking"><c>true</c> keeps only offers with a garage or parking space.</param>
+/// <param name="Elevator"><c>true</c> keeps only offers in a building with an elevator.</param>
+/// <param name="MaxFee">Highest monthly building fee in PLN. Offers without a stated fee are excluded.</param>
 /// <param name="Sort">Sort order: <c>relevance</c>, <c>newest</c>, <c>priceAsc</c>, <c>priceDesc</c>, <c>pricePerM2Asc</c> or <c>areaDesc</c>. Defaults to <c>relevance</c> when <c>q</c> is given, otherwise <c>newest</c>.</param>
 /// <param name="Page">Page number, starting at 1.</param>
 /// <param name="PageSize">Offers per page, 1 to 100.</param>
@@ -28,6 +32,10 @@ public sealed record ListingQuery(
     [FromQuery(Name = "minRooms")][property: Range(0, 100)] int? MinRooms = null,
     [FromQuery(Name = "maxRooms")][property: Range(0, 100)] int? MaxRooms = null,
     [FromQuery(Name = "market")][property: AllowedValues(null, "primary", "secondary")] string? Market = null,
+    [FromQuery(Name = "balcony")] bool? Balcony = null,
+    [FromQuery(Name = "parking")] bool? Parking = null,
+    [FromQuery(Name = "elevator")] bool? Elevator = null,
+    [FromQuery(Name = "maxFee")][property: Range(0, 100_000)] decimal? MaxFee = null,
     [FromQuery(Name = "sort")][property: AllowedValues(null, "relevance", "newest", "priceAsc", "priceDesc", "pricePerM2Asc", "areaDesc")] string? Sort = null,
     [FromQuery(Name = "page")][property: Range(1, int.MaxValue / ListingQuery.MaxPageSize)] int Page = 1,
     [FromQuery(Name = "pageSize")][property: Range(1, ListingQuery.MaxPageSize)] int PageSize = 20) : IValidatableObject

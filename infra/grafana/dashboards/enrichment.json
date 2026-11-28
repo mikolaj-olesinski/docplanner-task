@@ -1,0 +1,133 @@
+{
+  "uid": "listings-enrichment",
+  "title": "LLM enrichment",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Coverage",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS Offers, SUM(l.description IS NOT NULL) AS `With description`, SUM(e.status = 'succeeded') AS Enriched, SUM(e.status = 'failed') AS Failed, SUM(e.description_md IS NOT NULL) AS `With Markdown` FROM listings l LEFT JOIN listing_enrichment e ON e.listing_id = l.id"
+        }
+      ],
+      "description": "With Markdown counts offers whose description was formatted."
+    },
+    {
+      "id": 2,
+      "title": "Extracted facts",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT 'Balcony' AS Fact, SUM(balcony = 1) AS Yes, SUM(balcony = 0) AS No, SUM(balcony IS NULL) AS Unknown FROM listing_enrichment WHERE status = 'succeeded' UNION ALL SELECT 'Parking', SUM(parking = 1), SUM(parking = 0), SUM(parking IS NULL) FROM listing_enrichment WHERE status = 'succeeded' UNION ALL SELECT 'Elevator', SUM(elevator = 1), SUM(elevator = 0), SUM(elevator IS NULL) FROM listing_enrichment WHERE status = 'succeeded' UNION ALL SELECT 'Monthly fee', SUM(monthly_fee_pln IS NOT NULL), 0, SUM(monthly_fee_pln IS NULL) FROM listing_enrichment WHERE status = 'succeeded'"
+        }
+      ],
+      "description": "Unknown means the description does not say. It is stored as NULL and never counted as no."
+    },
+    {
+      "id": 3,
+      "title": "Tokens and cost drivers",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT model AS Model, COUNT(*) AS Runs, SUM(selected) AS Offers, SUM(prompt_tokens) AS `Prompt tokens`, SUM(completion_tokens) AS `Completion tokens`, SUM(failed) AS Failed FROM enrichment_runs WHERE $__timeFilter(finished_at) GROUP BY model"
+        }
+      ],
+      "description": "Token counts come from the model's usage report."
+    },
+    {
+      "id": 4,
+      "title": "Recent runs",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT finished_at AS Finished, id AS Run, selected AS Selected, succeeded AS Succeeded, failed AS Failed, prompt_tokens AS `Prompt tokens`, completion_tokens AS `Completion tokens`, ROUND(TIMESTAMPDIFF(MICROSECOND, started_at, finished_at) / 1e6, 1) AS `Duration (s)` FROM enrichment_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC LIMIT 50"
+        }
+      ],
+      "description": "One row per enrichment task."
+    },
+    {
+      "id": 5,
+      "title": "Recent failures",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "listings-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT enriched_at AS Time, listing_id AS Offer, error_message AS Error FROM listing_enrichment WHERE status = 'failed' ORDER BY enriched_at DESC LIMIT 50"
+        }
+      ],
+      "description": "The next enrichment run retries these offers."
+    }
+  ]
+}

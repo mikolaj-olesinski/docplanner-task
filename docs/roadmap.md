@@ -1,8 +1,10 @@
 # Next steps
 
-What is planned after the current prototype. Nothing below is implemented yet; the first four items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
+What is planned after the current prototype. Items 1 and 3 are partly done (see below); the rest is not implemented. The LLM items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
 
 ## 1. More facts extracted from descriptions with an LLM
+
+**Done in part:** `worker/enrich.py` extracts balcony, parking, elevator, monthly fee, condition, and key-feature rows, with filters in the API and UI (see [LLM enrichment](infrastructure.md#llm-enrichment)). Still open: storage room, heating, year of construction, furnished, pets, a prompt version column, and the hand-labelled check below.
 
 The structured fields cover price, area, rooms, floor, and market. The description holds more: balcony, garage or parking space, elevator, storage room, heating, year of construction, condition, furnished or not, pets allowed.
 
@@ -20,6 +22,8 @@ Fixes for known problems in the source data:
 - Detect duplicate offers beyond the `cross_listing_ref` that the portals provide.
 
 ## 3. Cleaner descriptions
+
+**Done in part:** the same worker marks headings and bullet lines, and the program renders the description as Markdown with unchanged wording, and the offer page shows it. The short summary is not implemented.
 
 Advertiser text is often in capitals, repeats the title, or contains boilerplate. An LLM step would produce a short summary and a cleaned description for display. The original text stays in the database and remains the input for extraction and search.
 

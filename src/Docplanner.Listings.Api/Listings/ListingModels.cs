@@ -20,6 +20,22 @@ public enum AdvertiserType
     Business,
 }
 
+/// <summary>State of the flat as described in the offer.</summary>
+public enum PropertyCondition
+{
+    /// <summary>Needs renovation.</summary>
+    ToRenovate,
+
+    /// <summary>Good condition, can be lived in as it is.</summary>
+    Good,
+
+    /// <summary>Recently renovated.</summary>
+    Renovated,
+
+    /// <summary>New, usually in the developer's standard.</summary>
+    New,
+}
+
 /// <summary>Sort order of the listing page.</summary>
 public enum ListingSort
 {
@@ -87,6 +103,26 @@ public sealed record ListingPage(
     int TotalItems,
     int TotalPages);
 
+/// <summary>One row of the "key features" table.</summary>
+/// <param name="Label">Feature name, e.g. <c>Balkon</c>.</param>
+/// <param name="Value">Feature value, e.g. <c>tak, południowy</c>.</param>
+public sealed record Highlight(string Label, string Value);
+
+/// <summary>Facts a language model read from the description. A fact the text does not state is <c>null</c>, which is not the same as "no".</summary>
+/// <param name="Balcony">Has a balcony, loggia or terrace.</param>
+/// <param name="Parking">Has a garage or parking space.</param>
+/// <param name="Elevator">The building has an elevator.</param>
+/// <param name="MonthlyFeePln">Monthly building fee in PLN.</param>
+/// <param name="Condition">State of the flat.</param>
+/// <param name="Highlights">Rows of the "key features" table.</param>
+public sealed record ListingFeatures(
+    bool? Balcony,
+    bool? Parking,
+    bool? Elevator,
+    decimal? MonthlyFeePln,
+    PropertyCondition? Condition,
+    IReadOnlyList<Highlight> Highlights);
+
 /// <summary>An offer with everything the detail page shows.</summary>
 /// <param name="Id">Stable offer identifier.</param>
 /// <param name="Title">Offer title.</param>
@@ -109,6 +145,8 @@ public sealed record ListingPage(
 /// <param name="UpdatedAt">When the offer was last updated by an import (UTC).</param>
 /// <param name="MainPhoto">Main photo, or null when the offer has no photos.</param>
 /// <param name="Photos">All photos in display order; the first one is the main photo.</param>
+/// <param name="DescriptionMarkdown">The description with Markdown formatting and the same words, or null when it has not been processed or the model changed the wording.</param>
+/// <param name="Features">Facts extracted from the description, or null when the offer has not been processed.</param>
 public sealed record ListingDetail(
     long Id,
     string Title,
@@ -130,7 +168,9 @@ public sealed record ListingDetail(
     DateTimeOffset FirstSeenAt,
     DateTimeOffset UpdatedAt,
     Photo? MainPhoto,
-    IReadOnlyList<Photo> Photos);
+    IReadOnlyList<Photo> Photos,
+    string? DescriptionMarkdown,
+    ListingFeatures? Features);
 
 /// <summary>Values the filter form can offer.</summary>
 /// <param name="Cities">Cities that have offers, alphabetically.</param>

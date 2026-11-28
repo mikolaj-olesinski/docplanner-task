@@ -18,12 +18,24 @@ export interface Photo {
   sourceUrl: string | null;
 }
 
+export interface Features {
+  balcony: boolean | null;
+  parking: boolean | null;
+  elevator: boolean | null;
+  monthlyFeePln: number | null;
+  condition: "toRenovate" | "good" | "renovated" | "new" | null;
+  highlights: { label: string; value: string }[];
+}
+
 export interface ListingDetail extends ListingSummary {
   description: string | null;
   advertiserType: string | null;
   source: string;
   sourceUrl: string;
   photos: Photo[];
+  // Filled by the LLM worker; both are null until the offer has been processed.
+  descriptionMarkdown?: string | null;
+  features?: Features | null;
 }
 
 export interface Page {
@@ -87,3 +99,6 @@ export const formatMarket = (v: string | null) =>
   v === "primary" ? "rynek pierwotny" : v === "secondary" ? "rynek wtórny" : "—";
 export const formatDate = (v: string | null) =>
   v == null ? "—" : new Date(v).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+export const formatCondition = (v: Features["condition"]) =>
+  v == null ? null : { toRenovate: "do remontu", good: "dobry", renovated: "po remoncie", new: "nowe / deweloperskie" }[v];
+export const formatFact = (v: boolean | null) => (v == null ? "brak informacji" : v ? "tak" : "nie");

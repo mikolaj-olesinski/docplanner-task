@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ApiError, formatArea, formatDate, formatFloor, formatMarket, formatPerM2, formatPrice, formatRooms, getListing, photoUrl, type ListingDetail } from "../api";
+import { ApiError, formatArea, formatDate, formatCondition, formatFact, formatFloor, formatMarket, formatPerM2, formatPrice, formatRooms, getListing, photoUrl, type ListingDetail } from "../api";
+import { parseMarkdown } from "../markdown";
 import PhotoFrame from "../components/PhotoFrame.vue";
 
 const props = defineProps<{ id: string }>();
@@ -37,7 +38,25 @@ const urls = computed(() => {
 });
 const place = computed(() => [listing.value?.district, listing.value?.city].filter(Boolean).join(", "));
 const sourceName = computed(() => ({ otodom: "Otodom", olx: "OLX" })[listing.value?.source ?? ""] ?? listing.value?.source);
-const paragraphs = computed(() => (listing.value?.description ?? "").split(/\n{2,}/).filter((p) => p.trim()));
+// Tidy Markdown when the offer was processed, otherwise the original text in paragraphs.
+const blocks = computed(() => {
+  const l = listing.value;
+  if (l?.descriptionMarkdown) return parseMarkdown(l.descriptionMarkdown);
+  return (l?.description ?? "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => ({ list: false, items: [[{ text: p, bold: false }]] }));
+});
+const facts = computed(() => {
+  const f = listing.value?.features;
+  if (!f) return [];
+  const rows = [
+    ["Balkon / taras", formatFact(f.balcony)],
+    ["Parking / garaż", formatFact(f.parking)],
+    ["Winda", formatFact(f.elevator)],
+  ];
+  if (f.monthlyFeePln != null) rows.push(["Czynsz", `${f.monthlyFeePln} zł / mies.`]);
+  const condition = formatCondition(f.condition);
+  if (condition) rows.push(["Stan", condition]);
+  return [...rows, ...f.highlights.map((h) => [h.label, h.value])];
+});
 
 function step(delta: number) {
   const n = urls.value.length;
@@ -97,10 +116,23 @@ function onKey(e: KeyboardEvent) {
         </aside>
       </div>
 
+      <section v-if="facts.length" class="features" aria-labelledby="features-title">
+        <h2 id="features-title">Najważniejsze cechy</h2>
+        <p class="muted note">Odczytane z opisu oferty przez model językowy. „Brak informacji” znaczy, że opis o tym nie mówi.</p>
+        <dl class="specs">
+          <div v-for="[label, value] in facts" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        </dl>
+      </section>
+
       <article class="description">
         <h2>Opis</h2>
-        <template v-if="paragraphs.length">
-          <p v-for="(p, i) in paragraphs" :key="i">{{ p }}</p>
+        <template v-if="blocks.length">
+          <template v-for="(b, i) in blocks" :key="i">
+            <ul v-if="b.list">
+              <li v-for="(item, j) in b.items" :key="j"><template v-for="(part, k) in item" :key="k"><strong v-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template></li>
+            </ul>
+            <p v-else><template v-for="(part, k) in b.items[0]" :key="k"><strong v-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template></p>
+          </template>
         </template>
         <p v-else class="muted">Ogłoszeniodawca nie dodał opisu.</p>
       </article>
