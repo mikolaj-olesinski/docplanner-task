@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { ApiError, formatArea, formatDate, formatCondition, formatFact, formatFloor, formatMarket, formatPerM2, formatPrice, formatRooms, getListing, photoUrl, type ListingDetail } from "../api";
 import { parseMarkdown } from "../markdown";
+import FavoriteButton from "../components/FavoriteButton.vue";
 import PhotoFrame from "../components/PhotoFrame.vue";
 // Leaflet is loaded only when the page has a map to show.
 const ListingsMap = defineAsyncComponent(() => import("../components/ListingsMap.vue"));
@@ -121,6 +122,7 @@ function onKey(e: KeyboardEvent) {
             <div><dt>Rynek</dt><dd>{{ formatMarket(listing.market) }}</dd></div>
             <div><dt>Opublikowano</dt><dd>{{ formatDate(listing.publishedAt) }}</dd></div>
           </dl>
+          <FavoriteButton :id="listing.id" :title="listing.title" label />
           <a class="primary link-button" :href="listing.sourceUrl" target="_blank" rel="noopener noreferrer">Zobacz ofertę w {{ sourceName }}</a>
         </aside>
       </div>

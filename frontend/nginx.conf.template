@@ -2,9 +2,9 @@ server {
   listen 80;
   root /usr/share/nginx/html;
 
-  # The chat answers as a Server-Sent Events stream: no buffering, and room for a slow model.
+  # /api/chat and /api/chat/threads/* go to the chat service. It answers as a Server-Sent Events stream: no buffering, and room for a slow model.
   # The address is a variable so nginx starts even when the chat service is not running.
-  location = /api/chat {
+  location ~ ^/api/chat(/|$) {
     resolver 127.0.0.11 valid=10s;
     set $chat ${CHAT_UPSTREAM};
     proxy_pass $chat;

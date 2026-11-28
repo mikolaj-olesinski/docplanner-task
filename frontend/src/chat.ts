@@ -68,6 +68,34 @@ export async function sendMessage(
   }
 }
 
+export interface ThreadInfo {
+  threadId: string;
+  mode: ChatMode;
+  title: string;
+  updatedAt: string;
+}
+
+export interface StoredMessage {
+  role: "user" | "assistant";
+  text: string;
+  cited: CitedListing[];
+}
+
+export interface StoredThread extends ThreadInfo {
+  messages: StoredMessage[];
+  suggestions: string[];
+}
+
+async function chatRequest<T>(method: string, path: string): Promise<T> {
+  const response = await fetch(`/api/chat/${path}`, { method });
+  if (!response.ok) throw new Error(`Czat odpowiedział ${response.status}.`);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const listThreads = () => chatRequest<ThreadInfo[]>("GET", "threads");
+export const getThread = (id: string) => chatRequest<StoredThread>("GET", `threads/${id}`);
+export const deleteThread = (id: string) => chatRequest<void>("DELETE", `threads/${id}`);
+
 export function newThreadId(): string {
   return crypto.randomUUID?.() ?? `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -81,6 +109,8 @@ const TOOL_LABELS: Record<string, string> = {
   price_stats: "Liczę statystyki cen…",
   get_filters: "Sprawdzam dostępne dzielnice…",
   set_profile: "Zapisuję Twoje preferencje…",
+  get_my_favorites: "Czytam Twoje ulubione…",
+  recommend_for_me: "Dobieram oferty do Twoich ulubionych…",
 };
 export const toolLabel = (name: string) => TOOL_LABELS[name] ?? "Pracuję…";
 

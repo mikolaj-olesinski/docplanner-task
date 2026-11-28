@@ -23,3 +23,36 @@ GET {{baseUrl}}/api/listings?minPrice=5&maxPrice=1&pageSize=500&sort=cheapest
 
 ### OpenAPI document
 GET {{baseUrl}}/openapi/v1.json
+
+### Start a session (sets the httpOnly cookie; the editor keeps it for the next requests)
+POST {{baseUrl}}/api/session
+
+### Who am I
+GET {{baseUrl}}/api/me
+
+### Save an offer, list favorites, remove
+PUT {{baseUrl}}/api/me/favorites/1
+
+###
+GET {{baseUrl}}/api/me/favorites
+
+###
+DELETE {{baseUrl}}/api/me/favorites/1
+
+### Offers similar to the favorites
+GET {{baseUrl}}/api/me/recommendations
+
+### Turn the guest into an account
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "anna@example.com", "password": "correct horse" }
+
+### Log in, log out
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anna@example.com", "password": "correct horse" }
+
+###
+POST {{baseUrl}}/api/auth/logout

@@ -4,9 +4,11 @@ A chat panel on every page answers questions about the offers in the database. I
 
 ```mermaid
 flowchart LR
-    UI["ChatPanel.vue"] -->|"POST /api/chat · SSE"| Chat["chat · FastAPI + LangGraph"]
+    UI["ChatPanel.vue"] -->|"/api/chat · SSE · session cookie"| Chat["chat · FastAPI + LangGraph"]
+    Chat -->|"GET /api/me · favorites"| API
     Chat -->|"model calls"| LLM["LiteLLM · listings-llm"]
-    Chat -->|"MCP · streamable HTTP"| MCP["listings-mcp · FastMCP"]
+    Chat -->|"MCP · X-Session-Token header"| MCP["listings-mcp · FastMCP"]
+    Chat --- DB[("chat.sqlite · conversations")]
     MCP -->|"GET /api/listings…"| API["Listings API"]
 ```
 
@@ -17,7 +19,7 @@ Both services are built from `chat/` (one image, two commands) and defined in `c
 | Service | Command | Role |
 | --- | --- | --- |
 | `listings-mcp` | `python mcp_server.py` | MCP server with the tools below. Read-only, talks only to the listings API (`API_UPSTREAM`, by default the API on the host) |
-| `chat` | `uvicorn app:create_app --factory` | LangGraph agent and the streaming endpoint `POST /api/chat`. nginx forwards that one path here |
+| `chat` | `uvicorn app:create_app --factory` | LangGraph agent, the streaming endpoint `POST /api/chat` and the conversation endpoints. nginx forwards `/api/chat` and `/api/chat/*` here. Conversations live in the `chat-data` volume |
 
 The MCP server is a separate process on purpose: the tools can be reused by any MCP client (for example Claude Desktop pointed at `http://localhost:8000/mcp` if you publish the port), and the agent can be tested with a fake model and fake tools.
 
@@ -31,18 +33,29 @@ The MCP server is a separate process on purpose: the tools can be reused by any 
 | `find_similar` | Offers closest to a given one. Score 0 to 10 from district (3), price per m² (2), area (2), rooms (2) and shared features (up to 3), each with the reasons. No embeddings: the score is cheap, repeatable and explainable |
 | `price_stats` | Count, median price and median price per m², split by district. Computed from up to 500 matching offers |
 | `get_filters` | Real district names and ranges, so the model does not guess spellings |
+| `get_my_favorites` | The offers the visitor saved, with their facts |
+| `recommend_for_me` | Offers similar to the favorites, from `GET /api/me/recommendations`, with score and reasons |
+
+`get_my_favorites` and `recommend_for_me` take no arguments. Who the visitor is never passes through the model: the chat service puts the session token into a context variable for the turn, the MCP client adds it to every request as the `X-Session-Token` header (`identity.py`), and the tool reads the header and calls the API with it as the session cookie. A tool call cannot ask for another user's data because there is no user parameter to fill in.
 
 The agent also has two local tools: `set_profile` (saves what the user wants into the graph state) and `suggest_replies` (answer buttons shown under a question).
 
 ## The agent
 
-One LangGraph graph: `agent → tools → agent … → answer`, with `InMemorySaver` as checkpointer keyed by `threadId`. A turn is limited to 12 graph steps and 900 output tokens.
+One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite checkpointer (`langgraph-checkpoint-sqlite`) keyed by user and `threadId`. A turn is limited to 12 graph steps and 900 output tokens.
 
 - `mode` is part of the state and only changes the system prompt. *Advisor* asks one question per message (budget, rooms, district, must-haves, fee), saves each answer with `set_profile`, searches once enough is known and offers to narrow or show similar offers. *Conversation* picks tools freely.
 - The profile is injected into the system prompt on every call, so it survives the history limit (the last 16 messages are sent to the model).
 - Both modes ask at most one follow-up question at a time, and show results after two questions.
 - A turn that stops half way (the browser left, a tool failed) must not break the thread: before each model call, tool calls without a result get a placeholder result, because providers reject such a history. The model is told to write no text before a tool call; text it still writes before a lookup is discarded with a `reset` event, and text of separate model calls is separated by a blank line.
-- Memory is in the process: restarting `chat` ends all conversations. At most 200 conversations are kept.
+- The system prompt lists the visitor's favorites (up to 10, refreshed on every turn) and tells the model to use them as hints about taste, never as hard filters, and to call `get_my_favorites` or `recommend_for_me` when they are mentioned. Favorites may be cited without a tool call.
+
+## Sessions and memory
+
+- Every endpoint needs the session cookie. The chat service asks `GET /api/me` with it and answers `401` without a valid session; the rate limit counts per user (`CHAT_RATE_LIMIT`, default 20 messages a minute), not per address.
+- Conversations are stored in SQLite (`CHAT_DB`, default `/data/chat.sqlite`, the `chat-data` volume): the LangGraph checkpoints, which hold the messages, and a small `threads` table (user, thread id, mode, title from the first question, times). A checkpoint key is `u<user id>:<threadId>`, so a thread id from the browser can never reach another user's conversation. At most 30 conversations per user; the oldest are deleted.
+- A page reload or a new visit restores the latest conversation of each mode: the browser lists the threads, loads them and goes on with the same `threadId`. The history button lists older ones, with delete. Restored answers are rebuilt from the stored messages: the final text of each turn, with citations checked against that turn's tool results and the answer buttons of the last turn.
+- A guest keeps conversations as long as the cookie lives (90 days). Registering keeps them (same user). Logging in to an existing account switches to that account's conversations; the guest's are not merged.
 
 ## Keeping answers true
 
@@ -53,6 +66,8 @@ One LangGraph graph: `agent → tools → agent … → answer`, with `InMemoryS
 - The model can still misread a question or summarize badly; the check guarantees that a linked offer exists in the results of this turn, not that the sentence around it is right.
 
 ## The stream
+
+`GET /api/chat/threads[?mode=]` lists the user's conversations (`threadId`, `mode`, `title`, `updatedAt`, newest first), `GET /api/chat/threads/{threadId}` returns one with its `messages` (`role`, `text`, `cited`) and `suggestions`, and `DELETE` removes it (`204`; `404` for a thread that is not the user's).
 
 `POST /api/chat` with `{ "threadId": "<8-64 letters, digits, dashes>", "message": "...", "mode": "advisor" | "chat" }` answers `text/event-stream` with these events:
 
@@ -72,11 +87,11 @@ The chat needs the model behind LiteLLM (`LITELLM_PROVIDER_API_KEY` in `.env`) a
 
 ```sh
 docker compose up --build --detach --wait chat frontend   # then open http://localhost:8080
-docker compose exec -T chat python -m unittest -v test_tools test_agent   # fake model and API, no network
+docker compose exec -T chat python -m unittest -v test_tools test_agent   # fake model and API, no network (CI-style run: see below)
 cd frontend && npm test                                   # panel against a mocked /api/chat
 ```
 
-`test_tools` covers filters, comparison, similarity and statistics against a fake API. `test_agent` runs the real graph with a scripted model: tool flow, citation check, modes, profile, history trimming, failures, the HTTP stream and the rate limit. What no automated test covers is the quality of the real model's answers; try the [questions below](#questions-to-try) by hand after changing a prompt or the model.
+`test_tools` covers filters, comparison, similarity and statistics against a fake API. `test_agent` runs the real graph with a scripted model: tool flow, citation check, modes, profile, history trimming, failures, the HTTP stream, sessions, per-user rate limit and conversations (isolation between users, restore after a restart of the service, favorites in the prompt, the token reaching tools). What no automated test covers is the quality of the real model's answers; try the [questions below](#questions-to-try) by hand after changing a prompt or the model.
 
 ### Questions to try
 
