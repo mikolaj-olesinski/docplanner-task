@@ -122,10 +122,28 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
                 message = self.script.pop(0)
                 yield ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_calls=message.tool_calls,
                                                                  tool_call_chunks=[{"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i} for i, c in enumerate(message.tool_calls)]))
-        graph = agent.build_graph(Streaming(script=[AIMessage(content="Szukam.", tool_calls=[{"name": "search_listings", "args": {}, "id": "x"}]),
-                                                    AIMessage(content="Wynik.")], calls=[]), [search_listings], InMemorySaver())
+        graph = agent.build_graph(Streaming(script=[AIMessage(content="Pytanie?", tool_calls=[{"name": "suggest_replies", "args": {"options": ["a"]}, "id": "x"}]),
+                                                    AIMessage(content="Dodatek.")], calls=[]), [search_listings], InMemorySaver())
         text = "".join(d["text"] for e, d in await collect(graph) if e == "token")
-        self.assertEqual(text, "Szukam.\n\nWynik.")
+        self.assertEqual(text, "Pytanie?\n\nDodatek.")  # a question next to suggest_replies is kept
+
+    async def test_text_before_a_lookup_is_reset_but_a_question_with_buttons_is_kept(self):
+        def stream(script):
+            class Streaming(ScriptedModel):
+                def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+                    from langchain_core.messages import AIMessageChunk
+                    from langchain_core.outputs import ChatGenerationChunk
+                    m = self.script.pop(0)
+                    yield ChatGenerationChunk(message=AIMessageChunk(content=m.content, tool_call_chunks=[
+                        {"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i} for i, c in enumerate(m.tool_calls)]))
+            return agent.build_graph(Streaming(script=script, calls=[]), [search_listings], InMemorySaver())
+
+        lookup = AIMessage(content="Już szukam.", tool_calls=[{"name": "search_listings", "args": {}, "id": "x"}])
+        events = await collect(stream([lookup, AIMessage(content="Wynik.")]))
+        self.assertEqual([e for e, _ in events if e in ("token", "reset")], ["token", "reset", "token"])
+        question = AIMessage(content="Jaki budżet?", tool_calls=[{"name": "suggest_replies", "args": {"options": ["a"]}, "id": "y"}])
+        events = await collect(stream([question, AIMessage(content="")]), thread="t-2")
+        self.assertNotIn("reset", [e for e, _ in events])
 
     def test_tool_payload_accepts_text_blocks(self):
         message = ToolMessage(content=[{"type": "text", "text": '{"id": 1, "title": "x"}'}], tool_call_id="1")

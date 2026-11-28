@@ -64,6 +64,8 @@ async function send(text: string) {
       if (e.event === "token") {
         session.status = "";
         reply.text += e.data.text;
+      } else if (e.event === "reset") {
+        reply.text = "";
       } else if (e.event === "tool") {
         session.status = toolLabel(e.data.name);
       } else if (e.event === "suggestions") {

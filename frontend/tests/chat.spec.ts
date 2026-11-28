@@ -17,6 +17,8 @@ test("czat odpowiada strumieniem, linkuje tylko zweryfikowane oferty i pokazuje 
   await mockApi(page);
   const requests = await mockChat(page, [
     sse([
+      ["token", { text: "Już szukam." }],
+      ["reset", {}],
       ["tool", { name: "search_listings" }],
       ["token", { text: "Polecam **Podgórze**: [#3] oraz [#99]." }],
       ["citations", { listings: [offer], unverified: [99] }],
@@ -31,6 +33,7 @@ test("czat odpowiada strumieniem, linkuje tylko zweryfikowane oferty i pokazuje 
 
   const reply = page.locator(".msg.assistant");
   await expect(reply).toContainText("Polecam Podgórze: #3 oraz .");
+  await expect(reply).not.toContainText("Już szukam");
   await expect(reply.locator("strong").first()).toHaveText("Podgórze");
   await expect(reply.getByRole("link", { name: "#3", exact: true })).toHaveAttribute("href", "/oferty/3");
   await expect(reply.locator(".cards a")).toHaveCount(1); // #99 was never returned by a tool: no link, no card

@@ -12,6 +12,7 @@ export interface CitedListing {
 
 export type ChatEvent =
   | { event: "token"; data: { text: string } }
+  | { event: "reset"; data: Record<string, never> }
   | { event: "tool"; data: { name: string } }
   | { event: "suggestions"; data: { options: string[] } }
   | { event: "citations"; data: { listings: CitedListing[]; unverified: number[] } }
