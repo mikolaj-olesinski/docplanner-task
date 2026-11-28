@@ -24,6 +24,13 @@ public static class ListingEndpoints
             .WithSummary("Get values for the filter form")
             .WithDescription("Returns the cities and districts that have offers and the lowest and highest price, area and room count.");
 
+        listings.MapGet("/map", async ([AsParameters] ListingQuery query, IListingService service, CancellationToken cancellationToken) =>
+                TypedResults.Ok(await service.GetMapAsync(query, cancellationToken)))
+            .WithName("GetListingMap")
+            .WithSummary("Get map points for the offers")
+            .WithDescription("Returns a point for every offer with coordinates that matches the same filters as the list (q, city, price and so on). Sort and paging are ignored. Offers without coordinates are left out.")
+            .ProducesValidationProblem();
+
         listings.MapGet("/{id:long}", async Task<Results<Ok<ListingDetail>, ProblemHttpResult>> (long id, IListingService service, CancellationToken cancellationToken) =>
             {
                 var listing = await service.GetAsync(id, cancellationToken);

@@ -16,7 +16,7 @@ Open [the health endpoint](http://localhost:5080/health) or run `curl --fail htt
 
 ## Frontend
 
-The listings UI (Vue 3, Vite, TypeScript) is in `frontend/`: search, filters, sorting and paging on the list page, and a photo gallery on the offer page. The list state lives in the URL, so every search can be shared. Offers without photos show a placeholder.
+The listings UI (Vue 3, Vite, TypeScript) is in `frontend/`: search, filters, sorting and paging on the list page, a map of the matching offers, and a photo gallery with a location map on the offer page. The list state lives in the URL, so every search can be shared. Offers without photos show a placeholder.
 
 ```sh
 cd frontend

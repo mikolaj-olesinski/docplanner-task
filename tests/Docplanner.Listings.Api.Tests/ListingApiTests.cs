@@ -196,6 +196,25 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Map_returns_every_matching_offer_with_coordinates_and_ignores_paging()
+    {
+        var all = await api.Client.GetFromJsonAsync<MapPoint[]>("/api/listings/map?pageSize=1&page=2", Json);
+        var krowodrza = await api.Client.GetFromJsonAsync<MapPoint[]>("/api/listings/map?district=Krowodrza&balcony=true", Json);
+
+        Assert.Equal(new long[] { 1L, 2, 3, 4, 5, 6 }, all!.Select(point => point.Id).Order());
+        Assert.Equal(new MapPoint(1, "Jasne mieszkanie z balkonem", 50.07m, 19.92m, 600000, 50, 2), all.Single(point => point.Id == 1));
+        Assert.Equal(new long[] { 1L, 5 }, krowodrza!.Select(point => point.Id).Order());
+    }
+
+    [Fact]
+    public async Task Map_rejects_invalid_filters_like_the_list()
+    {
+        var response = await api.Client.GetAsync("/api/listings/map?minPrice=900&maxPrice=100");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Filters_endpoint_lists_cities_districts_and_ranges()
     {
         var filters = await api.Client.GetFromJsonAsync<ListingFilters>("/api/listings/filters", Json);

@@ -19,6 +19,7 @@ ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;
 | --- | --- |
 | `GET /api/listings` | One page of offers: full-text search, filters, sorting, paging |
 | `GET /api/listings/{id}` | One offer with description and photos; `404` problem details when it does not exist |
+| `GET /api/listings/map` | A point (id, title, coordinates, price, area, rooms) for every offer with coordinates that matches the same filters as the list; sort and paging are ignored; at most 1000 points |
 | `GET /api/listings/filters` | Cities, districts and price, area and room ranges for the filter form |
 
 ### Query parameters of `GET /api/listings`

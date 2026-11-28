@@ -282,6 +282,259 @@
         }
       }
     },
+    "/api/listings/map": {
+      "get": {
+        "tags": [
+          "Listings"
+        ],
+        "summary": "Get map points for the offers",
+        "description": "Returns a point for every offer with coordinates that matches the same filters as the list (q, city, price and so on). Sort and paging are ignored. Offers without coordinates are left out.",
+        "operationId": "GetListingMap",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find in the title or description. Every word must appear; accents and case are ignored.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Only offers in this city. Accents and case are ignored.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "description": "Only offers in this district. Accents and case are ignored.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "minPrice",
+            "in": "query",
+            "description": "Lowest price in PLN.",
+            "schema": {
+              "maximum": 1000000000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "maxPrice",
+            "in": "query",
+            "description": "Highest price in PLN.",
+            "schema": {
+              "maximum": 1000000000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "minArea",
+            "in": "query",
+            "description": "Smallest area in square metres.",
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "maxArea",
+            "in": "query",
+            "description": "Largest area in square metres.",
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "minRooms",
+            "in": "query",
+            "description": "Fewest rooms.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "maxRooms",
+            "in": "query",
+            "description": "Most rooms.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "description": "Only \u0060primary\u0060 or only \u0060secondary\u0060 market offers.",
+            "schema": {
+              "enum": [
+                "primary",
+                "secondary"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "balcony",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers whose description says there is a balcony, loggia or terrace. Unprocessed offers are excluded.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "parking",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers with a garage or parking space.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "elevator",
+            "in": "query",
+            "description": "\u0060true\u0060 keeps only offers in a building with an elevator.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "maxFee",
+            "in": "query",
+            "description": "Highest monthly building fee in PLN. Offers without a stated fee are excluded.",
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort order: \u0060relevance\u0060, \u0060newest\u0060, \u0060priceAsc\u0060, \u0060priceDesc\u0060, \u0060pricePerM2Asc\u0060 or \u0060areaDesc\u0060. Defaults to \u0060relevance\u0060 when \u0060q\u0060 is given, otherwise \u0060newest\u0060.",
+            "schema": {
+              "enum": [
+                "relevance",
+                "newest",
+                "priceAsc",
+                "priceDesc",
+                "pricePerM2Asc",
+                "areaDesc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1.",
+            "schema": {
+              "maximum": 21474836,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Offers per page, 1 to 100.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MapPoint"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/listings/{id}": {
       "get": {
         "tags": [
@@ -922,6 +1175,82 @@
           }
         },
         "description": "An offer as shown on the listing page."
+      },
+      "MapPoint": {
+        "required": [
+          "id",
+          "title",
+          "latitude",
+          "longitude",
+          "pricePln",
+          "areaM2",
+          "rooms"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Offer identifier, used by \u0060/api/listings/{id}\u0060.",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "description": "Offer title."
+          },
+          "latitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Latitude in degrees.",
+            "format": "double"
+          },
+          "longitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Longitude in degrees.",
+            "format": "double"
+          },
+          "pricePln": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "Asking price in PLN, when known.",
+            "format": "double"
+          },
+          "areaM2": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "Usable area in square metres, when known.",
+            "format": "double"
+          },
+          "rooms": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Number of rooms, when known.",
+            "format": "int32"
+          }
+        },
+        "description": "An offer's place on the map."
       },
       "Market": {
         "enum": [

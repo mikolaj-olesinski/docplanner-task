@@ -36,12 +36,7 @@ Free-text search (`q`) exists. No keyword or tag feature exists yet. Two additio
 
 ## 5. Map
 
-Coordinates are stored (`latitude`, `longitude`) and the detail response returns them; the list response does not. Planned work:
-
-- Add coordinates to the list response and add a bounding-box filter to the API.
-- A map view next to the list, with a marker per offer and a map position that matches the filters.
-- A small map on the detail page.
-- Measure how many offers lack coordinates; they stay in the list but have no marker.
+Done: the list has a map view with a price pin per offer that matches the filters, fed by `GET /api/listings/map`, and the offer page has a small location map. See the [frontend guide](frontend.md). Left out on purpose: a bounding-box filter and pin clustering, which only pay off with thousands of offers (the API caps the map at 1000 points). Still to measure: how many offers lack coordinates; they stay in the list but have no pin.
 
 ## 6. AI chat
 
