@@ -1,6 +1,6 @@
 # Next steps
 
-What is planned after the current prototype. Items 1 and 3 are partly done (see below); the rest is not implemented. The LLM items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
+What is planned after the current prototype. Items 1, 3 and 6 are partly done (see below); the rest is not implemented. The LLM items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
 
 ## 1. More facts extracted from descriptions with an LLM
 
@@ -45,12 +45,13 @@ Coordinates are stored (`latitude`, `longitude`) and the detail response returns
 
 ## 6. AI chat
 
-A chat that answers questions about the offers in the database ("which flat has the lowest price per m² in Podgórze?").
+**Done in part:** see [AI chat](chat.md). Two modes (advisor and conversation), an MCP server with search, compare, similar offers and statistics, a LangGraph agent, streaming answers, and checked citations. Still open:
 
-- The model gets tools that call the existing listings API and does not write SQL.
-- Answers cite offers by ID and link to them.
-- Messages go through LiteLLM, which already keeps message logging off.
-- It needs limits on tokens and rate before it is shown to anyone else.
+- Conversations are kept in the process memory only; a restart ends them. A MySQL checkpointer would keep them.
+- The advisor profile covers budget, rooms, district, balcony, parking, elevator and fee, not floor, market or condition.
+- Similar offers use a fixed score, not text embeddings.
+- Token cost is not on a Grafana dashboard yet, and the rate limit is per process.
+- There is no scripted evaluation of the real model's answers; the questions to try by hand are in the chat guide.
 
 ## Operations
 
