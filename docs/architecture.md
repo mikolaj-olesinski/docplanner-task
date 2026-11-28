@@ -1,0 +1,60 @@
+# Architecture
+
+The prototype imports real Kraków flat offers from Otodom and OLX, stores them in MySQL, and serves them through an ASP.NET Core API to a Vue frontend. Each part has one job and talks to its neighbours over one channel.
+
+```mermaid
+flowchart LR
+    CLI["scripts/import.sh"] -->|"task"| MQ["RabbitMQ"]
+    MQ --> WO["worker-otodom"]
+    MQ --> WX["worker-olx"]
+    WO & WX -->|"upsert"| DB[("MySQL")]
+    WO & WX -->|"photo files"| Vol[("photos-data volume")]
+    API["ASP.NET Core API"] -->|"SQL"| DB
+    API -->|"serves files"| Vol
+    UI["Vue frontend · nginx"] -->|"/api"| API
+    LLM["LiteLLM proxy"] -.->|"not used yet"| API
+    DB --> Grafana
+    MQ --> Prom["Prometheus"] --> Grafana
+```
+
+## Components
+
+| Component | Where | Role |
+| --- | --- | --- |
+| Import CLI | `scripts/import.sh` | Publishes one task per source to RabbitMQ and prints the run ID |
+| RabbitMQ | `compose.yaml` | One quorum queue per source, a retry path with delays, and the dead-letter queue `listings.failed` |
+| Workers | `worker/` | Python and Celery. One worker per source reads the portal, normalizes offers, downloads photos, and writes to MySQL |
+| MySQL 8 | `infra/mysql/01-schema.sql` | Listings, photos, and import runs. Full-text search with the ngram parser |
+| Photo volume | Docker volume `photos-data` | Photo files written by the workers, read by the API |
+| API | `src/Docplanner.Listings.Api/` | Search, filters, sorting, paging, details, and photo files. See the [API guide](api.md) |
+| Frontend | `frontend/` | List and detail pages. See the [frontend guide](frontend.md) |
+| Grafana and Prometheus | `infra/` | Dashboards for imports, data quality, and queues. See [dashboards](infrastructure.md#dashboards) |
+| LiteLLM proxy | `infra/litellm/` | One OpenAI-compatible endpoint for future AI features. See [AI gateway](infrastructure.md#ai-gateway-litellm) |
+
+## Import flow
+
+1. The CLI publishes a persistent task for Otodom and one for OLX. Each goes to its own queue.
+2. The worker of that source fetches up to three search pages, draws 50 offers with a fixed seed, and reads each offer page. The adapter parses the JSON the portal embeds in the page (`worker/otodom.py`, `worker/olx.py`) and builds one normalized `Listing` (`worker/listing.py`).
+3. The worker downloads up to 10 photos per offer into `photos-data` (`worker/photos.py`).
+4. In one transaction it upserts the listings by `(source, external_id)`, replaces their photo rows, and records the run in `import_runs`. The task is acknowledged after the commit.
+5. On a transient failure the task is retried twice with a delay. After the last attempt the run is recorded as failed and the message goes to `listings.failed`.
+
+Details of queues, retries, and the table design are in the [infrastructure guide](infrastructure.md). The reasons for choosing the two portals and the conditions of use are in [data sources](data-sources.md).
+
+## Read flow
+
+The browser calls the frontend at `/`. nginx serves the built Vue app and forwards `/api` to the API. The API runs parameterized SQL against MySQL and maps rows to the contract in [`openapi.json`](openapi.json). Photo URLs in responses point back at the API (`/api/photos/<source>/<id>/<n>.jpg`), which streams the file from the volume. If a file is missing, the response carries the portal CDN address instead.
+
+## Data rules
+
+- A missing value is `NULL` end to end. The API returns `null`, the UI shows a dash, and filters exclude offers whose value is unknown.
+- Contact details and seller names are never stored.
+- `source_fields` keeps selected raw fields as JSON, so a parser change can re-read old offers without fetching them again.
+- The data and photos stay in local volumes and never enter Git. Tests use synthetic fixtures.
+
+## Current limits
+
+- The API is not a Compose service yet. The frontend container reaches it on the host (`API_UPSTREAM`).
+- The API uses the importer's MySQL account.
+- Imports run on demand from the CLI. There is no scheduler.
+- No feature uses the LiteLLM gateway yet.
