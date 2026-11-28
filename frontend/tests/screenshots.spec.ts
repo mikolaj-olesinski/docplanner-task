@@ -15,4 +15,9 @@ test("zrzuty ekranu", async ({ page }, info) => {
   await page.locator(".thumbs").waitFor();
   await page.getByRole("button", { name: "Następne zdjęcie" }).click();
   await shot("detail", true);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Dodaj do ulubionych: Mieszkanie testowe 1$/ }).click();
+  await page.getByRole("link", { name: /^Ulubione/ }).click();
+  await page.getByRole("heading", { name: "Polecane dla Ciebie" }).waitFor();
+  await shot("favorites", true);
 });

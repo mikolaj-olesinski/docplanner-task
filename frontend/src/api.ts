@@ -80,15 +80,23 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string, params?: Record<string, string>, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: string, path: string, options: { params?: Record<string, string>; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const { params, body, signal } = options;
   const query = params && Object.keys(params).length ? `?${new URLSearchParams(params)}` : "";
-  const response = await fetch(`/api${path}${query}`, { signal });
+  const response = await fetch(`/api${path}${query}`, {
+    method,
+    signal,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
     throw new ApiError(response.status, problem?.detail ?? problem?.title ?? "Nie udało się pobrać danych.");
   }
-  return response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
+
+const get = <T>(path: string, params?: Record<string, string>, signal?: AbortSignal) => request<T>("GET", path, { params, signal });
 
 export const getListings = (params: Record<string, string>, signal?: AbortSignal) =>
   get<Page>("/listings", params, signal);
@@ -116,3 +124,25 @@ export const formatDate = (v: string | null) =>
 export const formatCondition = (v: Features["condition"]) =>
   v == null ? null : { toRenovate: "do remontu", good: "dobry", renovated: "po remoncie", new: "nowe / deweloperskie" }[v];
 export const formatFact = (v: boolean | null) => (v == null ? "brak informacji" : v ? "tak" : "nie");
+
+export interface Me {
+  id: number;
+  email: string | null;
+  isGuest: boolean;
+}
+
+export interface Recommendation {
+  listing: ListingSummary;
+  score: number;
+  similarTo: number;
+  reasons: string[];
+}
+
+export const startSession = () => request<Me>("POST", "/session");
+export const getFavorites = () => get<ListingSummary[]>("/me/favorites");
+export const getRecommendations = () => get<Recommendation[]>("/me/recommendations");
+export const addFavorite = (id: number) => request<void>("PUT", `/me/favorites/${id}`);
+export const removeFavorite = (id: number) => request<void>("DELETE", `/me/favorites/${id}`);
+export const register = (email: string, password: string) => request<Me>("POST", "/auth/register", { body: { email, password } });
+export const login = (email: string, password: string) => request<Me>("POST", "/auth/login", { body: { email, password } });
+export const logout = () => request<void>("POST", "/auth/logout");

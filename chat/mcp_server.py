@@ -1,18 +1,20 @@
 """MCP server with the listing tools. The chat agent connects to it; so can any other MCP client.
 
-It reads only through the listings API and exposes no write operation.
+It reads only through the listings API and exposes no write operation. Two tools act for the signed-in visitor; who that is
+comes from a request header (see identity.py), never from a tool argument.
 """
 
 import os
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 import tools
 from api import ListingsApi
+from identity import HEADER
 
 mcp = FastMCP("listings", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
 _api: ListingsApi | None = None
@@ -22,6 +24,12 @@ def api() -> ListingsApi:
     global _api
     _api = _api or ListingsApi()
     return _api
+
+
+def token_of(ctx: Context) -> str | None:
+    """The visitor's session token, sent by the chat service as a header. It is not a tool argument, so the model never sees it."""
+    request = ctx.request_context.request
+    return request.headers.get(HEADER) if request is not None else None
 
 
 Id = Annotated[int, Field(description="Offer id")]
@@ -91,6 +99,20 @@ async def price_stats(
 async def get_filters() -> dict:
     """Cities, districts and the price, area and room ranges that exist in the database. Use the exact district names."""
     return await tools.get_filters(api())
+
+
+@mcp.tool()
+async def get_my_favorites(ctx: Context) -> dict:
+    """The offers the current user saved as favorites, with their facts. Use it when the user mentions their favorites,
+    what they liked or saved, or asks you to take it into account."""
+    return await tools.my_favorites(api(), token_of(ctx))
+
+
+@mcp.tool()
+async def recommend_for_me(ctx: Context) -> dict:
+    """Offers similar to the current user's favorites (not including the favorites), each with a score and the reasons.
+    Use it when the user asks what you would recommend for them, or for something like what they saved."""
+    return await tools.recommend_for_me(api(), token_of(ctx))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Docplanner.Listings.Api.Accounts;
 using Docplanner.Listings.Api.Listings;
 using Docplanner.Listings.Api.Middleware;
 using MySqlConnector;
@@ -8,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
 builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
+builder.Services.AddExceptionHandler<SessionRequiredExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 builder.Services.AddOpenApi(options => options.AddOperationTransformer(ListingOpenApi.DescribeQuery));
@@ -22,6 +24,8 @@ builder.Services.AddSingleton(provider =>
     return new MySqlDataSourceBuilder(connectionString).Build();
 });
 builder.Services.AddScoped<IListingService, ListingService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<FavoriteService>();
 
 var app = builder.Build();
 
@@ -33,6 +37,7 @@ app.UsePhotoFiles();
 app.MapHealthChecks("/health");
 app.MapOpenApi();
 app.MapListings();
+app.MapAccounts();
 
 app.Run();
 

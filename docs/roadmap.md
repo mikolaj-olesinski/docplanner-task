@@ -38,6 +38,10 @@ Free-text search (`q`) exists. No keyword or tag feature exists yet. Two additio
 
 Done: the list has a map view with a price pin per offer that matches the filters, fed by `GET /api/listings/map`, and the offer page has a small location map. See the [frontend guide](frontend.md). Left out on purpose: a bounding-box filter and pin clustering, which only pay off with thousands of offers (the API caps the map at 1000 points). Still to measure: how many offers lack coordinates; they stay in the list but have no pin.
 
+## Accounts and favorites
+
+**Done:** guest sessions, accounts, favorites, recommendations and persistent chat memory (see [API](api.md#accounts-and-favorites) and [AI chat](chat.md#sessions-and-memory)). Open: login rate limit, e-mail verification and password reset, merging a guest's chats on login, saved searches, removing abandoned guests.
+
 ## 6. AI chat
 
 **Done in part:** see [AI chat](chat.md). Two modes (advisor and conversation), an MCP server with search, compare, similar offers and statistics, a LangGraph agent, streaming answers, and checked citations. Still open:

@@ -19,10 +19,14 @@ OFFERS = {
 }
 
 
-def make_api(seen=None, fail=None):
+def make_api(seen=None, fail=None, mine=None):
     def handler(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(dict(request.url.params))
+        if request.url.path.startswith("/api/me"):
+            if request.headers.get("cookie") != "listings_session=tok":
+                return httpx.Response(401, json={"title": "No session", "detail": "Start a session first."})
+            return httpx.Response(200, json=(mine or {}).get(request.url.path, []))
         if fail:
             return httpx.Response(fail, json={"title": "Bad", "detail": "minPrice must not exceed maxPrice."})
         path = request.url.path
@@ -123,6 +127,32 @@ class StatsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_split_when_a_district_is_given(self):
         self.assertNotIn("by_district", await tools.price_stats(make_api(), district="Podgórze"))
+
+
+class MyOffersTests(unittest.IsolatedAsyncioTestCase):
+    async def test_favorites_are_read_with_the_users_token_and_enriched_with_facts(self):
+        api = make_api(mine={"/api/me/favorites": [OFFERS[1], OFFERS[3]]})
+        result = await tools.my_favorites(api, "tok")
+        self.assertEqual([x["id"] for x in result["listings"]], [1, 3])
+        self.assertEqual(result["listings"][0]["features"]["balcony"], True)
+
+    async def test_no_favorites_gives_a_hint_instead_of_an_empty_answer(self):
+        result = await tools.my_favorites(make_api(), "tok")
+        self.assertEqual(result["total"], 0)
+        self.assertIn("not saved", result["hint"])
+
+    async def test_without_a_token_or_with_a_wrong_one_the_tools_refuse(self):
+        self.assertIn("error", await tools.my_favorites(make_api(), None))
+        self.assertIn("error", await tools.recommend_for_me(make_api(), None))
+        self.assertEqual(await tools.my_favorites(make_api(), "other"), {"error": "Start a session first."})
+
+    async def test_recommendations_keep_the_score_and_the_reasons(self):
+        recommended = [{"listing": OFFERS[2], "score": 8.1, "similarTo": 1, "reasons": ["ta sama dzielnica (Podgórze)"]}]
+        result = await tools.recommend_for_me(make_api(mine={"/api/me/recommendations": recommended}), "tok")
+        self.assertEqual(result["recommended"][0]["id"], 2)
+        self.assertEqual((result["recommended"][0]["score"], result["recommended"][0]["similar_to_favorite"]), (8.1, 1))
+        self.assertEqual(result["recommended"][0]["why"], ["ta sama dzielnica (Podgórze)"])
+        self.assertEqual((await tools.recommend_for_me(make_api(), "tok"))["total"], 0)
 
 
 if __name__ == "__main__":
