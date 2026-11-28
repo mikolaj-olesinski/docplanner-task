@@ -3,7 +3,7 @@
 import html
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 TAG = re.compile(r"<[^>]+>")
@@ -105,7 +105,7 @@ def timestamp(value):
     except ValueError:
         return None
     # MySQL DATETIME has no zone, so store UTC.
-    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
+    return parsed.astimezone(UTC).replace(tzinfo=None) if parsed.tzinfo else parsed
 
 
 def photo_urls(urls):

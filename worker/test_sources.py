@@ -17,7 +17,10 @@ class NormalizationTests(unittest.TestCase):
 
     def test_rooms_and_floors_map_source_codes(self):
         self.assertEqual([rooms("2"), rooms("two"), rooms("TWO"), rooms("more")], [2, 2, 2, None])
-        self.assertEqual([floor("floor_3"), floor("ground_floor"), floor("floor_0"), floor("cellar")], [3, 0, 0, None])
+        self.assertEqual(
+            [floor("floor_3"), floor("ground_floor"), floor("floor_0"), floor("cellar")],
+            [3, 0, 0, None],
+        )
 
     def test_description_html_becomes_plain_paragraphs(self):
         self.assertEqual(clean_text("A<br><br>B <b>bold</b>&nbsp;text"), "A\n\nB bold text")
@@ -27,8 +30,10 @@ class NormalizationTests(unittest.TestCase):
 class PhotoUrlTests(unittest.TestCase):
     def test_urls_get_one_cdn_size_lose_duplicates_and_are_capped(self):
         base = "https://ireland.apollo.olxcdn.com/v1/files/a/image"
-        self.assertEqual(photo_urls([base, base + ";s=184x138", "http://insecure/x", None]),
-                         [base + ";s=1280x1024"])
+        self.assertEqual(
+            photo_urls([base, base + ";s=184x138", "http://insecure/x", None]),
+            [base + ";s=1280x1024"],
+        )
         many = [f"https://cdn.example/{n}/image" for n in range(MAX_PHOTOS + 5)]
         self.assertEqual(len(photo_urls(many)), MAX_PHOTOS)
 
@@ -41,19 +46,29 @@ class OtodomFixtureTests(unittest.TestCase):
         first, cross_listed = batch.listings
         self.assertEqual(first.external_id, "9000001")
         self.assertEqual((first.city, first.district), ("Kraków", "Stare Miasto"))
-        self.assertEqual((first.price_pln, first.area_m2, first.rooms, first.floor),
-                         (Decimal("569000.00"), Decimal("50.00"), 2, 2))
-        self.assertEqual(first.description, "Bright flat after renovation.\n\nSecond floor, balcony facing south.")
+        self.assertEqual(
+            (first.price_pln, first.area_m2, first.rooms, first.floor),
+            (Decimal("569000.00"), Decimal("50.00"), 2, 2),
+        )
+        self.assertEqual(
+            first.description,
+            "Bright flat after renovation.\n\nSecond floor, balcony facing south.",
+        )
         self.assertEqual(first.published_at, datetime(2026, 11, 20, 8, 30))
         self.assertEqual((first.market, first.advertiser_type), ("secondary", "private"))
         self.assertIsNone(first.cross_listing_ref)
-        self.assertEqual(first.photo_urls, [
-            "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-1/image;s=1280x1024",
-            "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-2/image;s=1280x1024",
-        ])
+        self.assertEqual(
+            first.photo_urls,
+            [
+                "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-1/image;s=1280x1024",
+                "https://ireland.apollo.olxcdn.com/v1/files/synthetic-otodom-2/image;s=1280x1024",
+            ],
+        )
         self.assertEqual(cross_listed.photo_urls, [])
 
-        self.assertEqual(cross_listed.url, "https://www.otodom.pl/pl/oferta/synthetic-cross-listed-ID0002")
+        self.assertEqual(
+            cross_listed.url, "https://www.otodom.pl/pl/oferta/synthetic-cross-listed-ID0002"
+        )
         self.assertIsNone(cross_listed.price_pln)
         self.assertIsNone(cross_listed.rooms)
         self.assertEqual(cross_listed.floor, 0)
@@ -67,14 +82,21 @@ class OlxFixtureTests(unittest.TestCase):
         self.assertEqual((batch.fetched, batch.rejected), (2, 0))
 
         studio, new_build = batch.listings
-        self.assertEqual((studio.external_id, studio.city, studio.district), ("8000001", "Kraków", "Prądnik Czerwony"))
-        self.assertEqual((studio.price_pln, studio.area_m2, studio.rooms, studio.floor),
-                         (Decimal("399000.00"), Decimal("28.50"), 1, 4))
+        self.assertEqual(
+            (studio.external_id, studio.city, studio.district),
+            ("8000001", "Kraków", "Prądnik Czerwony"),
+        )
+        self.assertEqual(
+            (studio.price_pln, studio.area_m2, studio.rooms, studio.floor),
+            (Decimal("399000.00"), Decimal("28.50"), 1, 4),
+        )
         self.assertEqual(studio.description, "Studio, 28,5 m2.\n\nAvailable from January.")
         self.assertEqual(studio.advertiser_type, "private")
         self.assertTrue(studio.source_fields["approximateLocation"])
-        self.assertEqual(studio.photo_urls,
-                         ["https://ireland.apollo.olxcdn.com:443/v1/files/synthetic-olx-1/image;s=1280x1024"])
+        self.assertEqual(
+            studio.photo_urls,
+            ["https://ireland.apollo.olxcdn.com:443/v1/files/synthetic-olx-1/image;s=1280x1024"],
+        )
 
         self.assertIsNone(new_build.price_pln)
         self.assertIsNone(new_build.description)

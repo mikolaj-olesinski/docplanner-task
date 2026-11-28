@@ -41,9 +41,11 @@ short options the user can click). Never mention the buttons in the text; the li
 - If the user asks about anything other than these flats, politely say you can only help with the offers."""
 
 MODES = {
-    "chat": COMMON + "\n\nMode: conversation. Answer the question directly, picking the tools you need (search, compare, "
+    "chat": COMMON
+    + "\n\nMode: conversation. Answer the question directly, picking the tools you need (search, compare, "
     "similar offers, market statistics). Offer a sensible next step in one line.",
-    "advisor": COMMON + "\n\nMode: advisor. Interview the user to find a flat, one question per message, in this order, "
+    "advisor": COMMON
+    + "\n\nMode: advisor. Interview the user to find a flat, one question per message, in this order, "
     "skipping what they already told you: 1) maximum budget, 2) number of rooms, 3) district (check get_filters for the exact "
     "names), 4) must-haves (balcony, parking, elevator), 5) maximum monthly fee. After each answer call set_profile. A "
     "'pomiń' or 'obojętne' answer means no limit. Always end with the options line, including 'pomiń'. When you "
@@ -62,14 +64,35 @@ class ChatState(MessagesState):
 def set_profile(
     state: Annotated[dict, InjectedState],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    max_price: int | None = None, min_rooms: int | None = None, district: str | None = None,
-    balcony: bool | None = None, parking: bool | None = None, elevator: bool | None = None, max_fee: int | None = None,
+    max_price: int | None = None,
+    min_rooms: int | None = None,
+    district: str | None = None,
+    balcony: bool | None = None,
+    parking: bool | None = None,
+    elevator: bool | None = None,
+    max_fee: int | None = None,
 ) -> Command:
     """Save what the user said they want. Pass only the fields they just stated."""
-    given = {k: v for k, v in dict(max_price=max_price, min_rooms=min_rooms, district=district, balcony=balcony,
-                                    parking=parking, elevator=elevator, max_fee=max_fee).items() if v is not None}
+    given = {
+        k: v
+        for k, v in dict(
+            max_price=max_price,
+            min_rooms=min_rooms,
+            district=district,
+            balcony=balcony,
+            parking=parking,
+            elevator=elevator,
+            max_fee=max_fee,
+        ).items()
+        if v is not None
+    }
     profile = {**(state.get("profile") or {}), **given}
-    return Command(update={"profile": profile, "messages": [ToolMessage(json.dumps(profile), tool_call_id=tool_call_id)]})
+    return Command(
+        update={
+            "profile": profile,
+            "messages": [ToolMessage(json.dumps(profile), tool_call_id=tool_call_id)],
+        }
+    )
 
 
 LOCAL_TOOLS = [set_profile]
@@ -78,7 +101,9 @@ LOCAL_TOOLS = [set_profile]
 def profile_text(profile: dict | None) -> str:
     if not profile:
         return ""
-    return "\n\nWhat the user wants so far (pass these to search_listings): " + json.dumps(profile, ensure_ascii=False)
+    return "\n\nWhat the user wants so far (pass these to search_listings): " + json.dumps(
+        profile, ensure_ascii=False
+    )
 
 
 def close_open_calls(messages: list) -> list:
@@ -92,8 +117,11 @@ def close_open_calls(messages: list) -> list:
     for m in messages:
         fixed.append(m)
         if isinstance(m, AIMessage):
-            fixed += [ToolMessage("The call was interrupted.", tool_call_id=c["id"], name=c["name"])
-                      for c in m.tool_calls if c["id"] not in answered]
+            fixed += [
+                ToolMessage("The call was interrupted.", tool_call_id=c["id"], name=c["name"])
+                for c in m.tool_calls
+                if c["id"] not in answered
+            ]
     return fixed
 
 
@@ -102,10 +130,18 @@ def build_graph(model, mcp_tools, checkpointer):
     bound = model.bind_tools(tools)
 
     async def agent(state: ChatState):
-        history = trim_messages(state["messages"], strategy="last", token_counter=len, max_tokens=MAX_HISTORY,
-                                start_on="human", include_system=False)
+        history = trim_messages(
+            state["messages"],
+            strategy="last",
+            token_counter=len,
+            max_tokens=MAX_HISTORY,
+            start_on="human",
+            include_system=False,
+        )
         system = MODES.get(state.get("mode"), MODES["chat"]) + profile_text(state.get("profile"))
-        return {"messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]}
+        return {
+            "messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]
+        }
 
     def route(state: ChatState) -> Literal["tools", "__end__"]:
         last = state["messages"][-1]
@@ -123,8 +159,15 @@ def build_graph(model, mcp_tools, checkpointer):
 def make_model():
     from langchain_openai import ChatOpenAI
 
-    return ChatOpenAI(model=MODEL_ALIAS, base_url=os.environ.get("LITELLM_URL", "http://litellm:4000/v1"),
-                      api_key=os.environ["LITELLM_MASTER_KEY"], streaming=True, max_tokens=900, timeout=60, max_retries=1)
+    return ChatOpenAI(
+        model=MODEL_ALIAS,
+        base_url=os.environ.get("LITELLM_URL", "http://litellm:4000/v1"),
+        api_key=os.environ["LITELLM_MASTER_KEY"],
+        streaming=True,
+        max_tokens=900,
+        timeout=60,
+        max_retries=1,
+    )
 
 
 CITATION = re.compile(r"\[#(\d+)\]")
@@ -145,7 +188,10 @@ def collect_offers(payload, found: dict) -> None:
     """Remember every offer (a dict with id and title) that a tool showed, so citations can be checked."""
     if isinstance(payload, dict):
         if isinstance(payload.get("id"), int) and "title" in payload:
-            found[payload["id"]] = {k: payload.get(k) for k in ("id", "title", "district", "price_pln", "area_m2", "rooms", "url")}
+            found[payload["id"]] = {
+                k: payload.get(k)
+                for k in ("id", "title", "district", "price_pln", "area_m2", "rooms", "url")
+            }
         for value in payload.values():
             collect_offers(value, found)
     elif isinstance(payload, list):
@@ -193,7 +239,9 @@ class OptionsFilter:
         tail, self.pending = self.pending, ""
         self.visible += tail
         found = OPTIONS.search(self.hidden)
-        options = [o.strip()[:60] for o in found.group(1).split("|") if o.strip()][:5] if found else []
+        options = (
+            [o.strip()[:60] for o in found.group(1).split("|") if o.strip()][:5] if found else []
+        )
         return tail, options
 
 
@@ -204,10 +252,16 @@ async def run_chat(graph, thread_id: str, message: str, mode: str):
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
     inputs = {"messages": [("user", message)], "mode": mode}
     try:
-        async for kind, payload in graph.astream(inputs, config, stream_mode=["messages", "updates"]):
+        async for kind, payload in graph.astream(
+            inputs, config, stream_mode=["messages", "updates"]
+        ):
             if kind == "messages":
                 chunk, meta = payload
-                if meta.get("langgraph_node") == "agent" and isinstance(chunk.content, str) and chunk.content:
+                if (
+                    meta.get("langgraph_node") == "agent"
+                    and isinstance(chunk.content, str)
+                    and chunk.content
+                ):
                     text = shown.feed(chunk.content)
                     if text:
                         yield "token", {"text": text}
@@ -230,8 +284,20 @@ async def run_chat(graph, thread_id: str, message: str, mode: str):
     except Exception as e:  # the stream must end cleanly whatever the model or a tool did
         LOGGER.exception("chat turn failed")
         name = type(e).__name__
-        yield "error", {"message": "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej." if name == "GraphRecursionError"
-                        else "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."}
+        yield (
+            "error",
+            {
+                "message": "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej."
+                if name == "GraphRecursionError"
+                else "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
+            },
+        )
         return
     cited = list(dict.fromkeys(int(i) for i in CITATION.findall(shown.visible)))
-    yield "citations", {"listings": [seen[i] for i in cited if i in seen], "unverified": [i for i in cited if i not in seen]}
+    yield (
+        "citations",
+        {
+            "listings": [seen[i] for i in cited if i in seen],
+            "unverified": [i for i in cited if i not in seen],
+        },
+    )

@@ -1,6 +1,15 @@
 import unittest
 
-from enrich import MAX_CHARS, Extraction, enrichment_row, extract, numbered, render_markdown, source_hash, split_units
+from enrich import (
+    MAX_CHARS,
+    Extraction,
+    enrichment_row,
+    extract,
+    numbered,
+    render_markdown,
+    source_hash,
+    split_units,
+)
 
 ORIGINAL = "Opis mieszkania:\n* Balkon od południa\n* Garaż w cenie\n\nCzynsz 650 zł."
 
@@ -22,6 +31,7 @@ class FakeChain:
 
 def words(text):
     import re
+
     return re.findall(r"\w+", text.lower())
 
 
@@ -29,17 +39,24 @@ class RenderTests(unittest.TestCase):
     def test_headings_bullets_and_paragraphs_keep_every_word(self):
         units = split_units(ORIGINAL)
         markdown = render_markdown(units, {1}, {2, 3})
-        self.assertEqual(markdown, "**Opis mieszkania:**\n\n- Balkon od południa\n- Garaż w cenie\n\nCzynsz 650 zł.")
+        self.assertEqual(
+            markdown,
+            "**Opis mieszkania:**\n\n- Balkon od południa\n- Garaż w cenie\n\nCzynsz 650 zł.",
+        )
         self.assertEqual(words(markdown), words(ORIGINAL))
 
     def test_stray_asterisks_in_the_text_cannot_break_the_bold_markers(self):
-        self.assertEqual(render_markdown(split_units("**Okazja** teraz"), {1}, set()), "**Okazja teraz**")
+        self.assertEqual(
+            render_markdown(split_units("**Okazja** teraz"), {1}, set()), "**Okazja teraz**"
+        )
 
     def test_model_numbers_outside_the_text_are_ignored(self):
         self.assertEqual(render_markdown(split_units("Jedna linia"), {7}, {9}), "Jedna linia")
 
     def test_a_long_line_is_cut_at_sentences_and_joined_back_into_one_paragraph(self):
-        text = " ".join(f"Zdanie numer {n} jest dość długie, żeby linia przekroczyła próg." for n in range(12))
+        text = " ".join(
+            f"Zdanie numer {n} jest dość długie, żeby linia przekroczyła próg." for n in range(12)
+        )
         units = split_units(text)
         self.assertGreater(len(units), 1)
         self.assertEqual(render_markdown(units, set(), set()), text)
@@ -55,8 +72,14 @@ class RenderTests(unittest.TestCase):
 
 class ExtractTests(unittest.TestCase):
     def good(self):
-        return Extraction(headings=[1], bullets=[2, 3], balcony=True, parking=True, monthly_fee_pln=650,
-                          highlights=[{"label": "Balkon", "value": "tak, południowy"}])
+        return Extraction(
+            headings=[1],
+            bullets=[2, 3],
+            balcony=True,
+            parking=True,
+            monthly_fee_pln=650,
+            highlights=[{"label": "Balkon", "value": "tak, południowy"}],
+        )
 
     def test_valid_extraction_renders_markdown_and_counts_tokens(self):
         chain = FakeChain(self.good())
@@ -82,7 +105,11 @@ class ExtractTests(unittest.TestCase):
         class Flaky(FakeChain):
             def invoke(self, inputs):
                 self.calls = getattr(self, "calls", 0) + 1
-                return {"raw": FakeMessage(), "parsed": None if self.calls == 1 else self.parsed, "parsing_error": None}
+                return {
+                    "raw": FakeMessage(),
+                    "parsed": None if self.calls == 1 else self.parsed,
+                    "parsing_error": None,
+                }
 
         chain = Flaky(Extraction(balcony=True))
         self.assertTrue(extract(chain, 1, "Flat", ORIGINAL).extraction.balcony)

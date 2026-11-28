@@ -34,9 +34,14 @@ if __name__ == "__main__":
     print(f"LiteLLM serves the {ALIAS} alias.")
 
     if args.completion:
-        reply = call(url, key, "/v1/chat/completions", {
-            "model": ALIAS,
-            "max_tokens": 20,
-            "messages": [{"role": "user", "content": "Reply with the single word: ready"}],
-        })
+        reply = call(
+            url,
+            key,
+            "/v1/chat/completions",
+            {
+                "model": ALIAS,
+                "max_tokens": 20,
+                "messages": [{"role": "user", "content": "Reply with the single word: ready"}],
+            },
+        )
         print("Model replied:", reply["choices"][0]["message"]["content"].strip())

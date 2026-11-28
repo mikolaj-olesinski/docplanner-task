@@ -7,13 +7,12 @@ import time
 from collections import defaultdict, deque
 from typing import Literal
 
+from agent import build_graph, make_model, run_chat
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, Field
-
-from agent import build_graph, make_model, run_chat
 
 LOGGER = logging.getLogger(__name__)
 MCP_URL = os.environ.get("MCP_URL", "http://listings-mcp:8000/mcp")
@@ -22,7 +21,9 @@ MAX_THREADS = 200  # conversations kept in memory; the oldest are dropped first
 
 
 class ChatRequest(BaseModel):
-    thread_id: str = Field(alias="threadId", min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+    thread_id: str = Field(
+        alias="threadId", min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$"
+    )
     message: str = Field(min_length=1, max_length=1000)
     mode: Literal["advisor", "chat"] = "chat"
 
@@ -39,7 +40,9 @@ class Service:
     async def get_graph(self):
         if self.graph is None:
             if self.mcp_tools is None:
-                self.mcp_tools = await MultiServerMCPClient({"listings": {"url": MCP_URL, "transport": "streamable_http"}}).get_tools()
+                self.mcp_tools = await MultiServerMCPClient(
+                    {"listings": {"url": MCP_URL, "transport": "streamable_http"}}
+                ).get_tools()
             self.graph = build_graph(self.model or make_model(), self.mcp_tools, self.saver)
         return self.graph
 
@@ -72,12 +75,16 @@ def create_app(service: Service | None = None) -> FastAPI:
 
     @app.post("/api/chat")
     async def chat(body: ChatRequest, request: Request):
-        service.limit(request.headers.get("x-forwarded-for", request.client.host if request.client else "local").split(",")[0])
+        service.limit(
+            request.headers.get(
+                "x-forwarded-for", request.client.host if request.client else "local"
+            ).split(",")[0]
+        )
         try:
             graph = await service.get_graph()
         except Exception:
             LOGGER.exception("chat tools are not available")
-            raise HTTPException(503, "Asystent jest chwilowo niedostępny.")
+            raise HTTPException(503, "Asystent jest chwilowo niedostępny.") from None
         service.remember(body.thread_id)
 
         async def stream():
@@ -85,8 +92,10 @@ def create_app(service: Service | None = None) -> FastAPI:
                 yield sse(event, data)
             yield sse("done", {})
 
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     return app
-

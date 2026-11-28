@@ -1,19 +1,45 @@
 import unittest
 
 import httpx
-
 import tools
 from api import ListingsApi
 
 
 def offer(id, **over):
-    return {"id": id, "title": f"Oferta {id}", "city": "Kraków", "district": "Podgórze", "pricePln": 600000,
-            "pricePerM2Pln": 15000, "areaM2": 40, "rooms": 2, "floor": 1, "market": "secondary", **over}
+    return {
+        "id": id,
+        "title": f"Oferta {id}",
+        "city": "Kraków",
+        "district": "Podgórze",
+        "pricePln": 600000,
+        "pricePerM2Pln": 15000,
+        "areaM2": 40,
+        "rooms": 2,
+        "floor": 1,
+        "market": "secondary",
+        **over,
+    }
 
 
 OFFERS = {
-    1: offer(1, features={"balcony": True, "parking": True, "elevator": None, "monthlyFeePln": 600, "condition": "good", "highlights": []}),
-    2: offer(2, pricePln=640000, pricePerM2Pln=15500, areaM2=41.3, features={"balcony": True, "parking": False, "elevator": True}),
+    1: offer(
+        1,
+        features={
+            "balcony": True,
+            "parking": True,
+            "elevator": None,
+            "monthlyFeePln": 600,
+            "condition": "good",
+            "highlights": [],
+        },
+    ),
+    2: offer(
+        2,
+        pricePln=640000,
+        pricePerM2Pln=15500,
+        areaM2=41.3,
+        features={"balcony": True, "parking": False, "elevator": True},
+    ),
     3: offer(3, district="Krowodrza", pricePln=900000, pricePerM2Pln=22000, areaM2=75, rooms=4),
     4: offer(4, district="Podgórze", pricePln=300000, pricePerM2Pln=None, areaM2=None, rooms=None),
 }
@@ -24,23 +50,43 @@ def make_api(seen=None, fail=None):
         if seen is not None:
             seen.append(dict(request.url.params))
         if fail:
-            return httpx.Response(fail, json={"title": "Bad", "detail": "minPrice must not exceed maxPrice."})
+            return httpx.Response(
+                fail, json={"title": "Bad", "detail": "minPrice must not exceed maxPrice."}
+            )
         path = request.url.path
         if path == "/api/listings":
             size = int(request.url.params.get("pageSize", 20))
             items = list(OFFERS.values())[:size]
-            return httpx.Response(200, json={"items": items, "page": 1, "pageSize": size, "totalItems": len(items), "totalPages": 1})
+            return httpx.Response(
+                200,
+                json={
+                    "items": items,
+                    "page": 1,
+                    "pageSize": size,
+                    "totalItems": len(items),
+                    "totalPages": 1,
+                },
+            )
         if path == "/api/listings/filters":
             return httpx.Response(200, json={"cities": ["Kraków"]})
         listing_id = int(path.rsplit("/", 1)[1])
-        return httpx.Response(200, json=OFFERS[listing_id]) if listing_id in OFFERS else httpx.Response(404, json={"title": "Not found"})
-    return ListingsApi(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://api"))
+        return (
+            httpx.Response(200, json=OFFERS[listing_id])
+            if listing_id in OFFERS
+            else httpx.Response(404, json={"title": "Not found"})
+        )
+
+    return ListingsApi(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://api")
+    )
 
 
 class SearchTests(unittest.IsolatedAsyncioTestCase):
     async def test_filters_are_sent_under_the_api_names_and_booleans_as_text(self):
         seen = []
-        await tools.search_listings(make_api(seen), min_price=400000, balcony=True, district=None, limit=3)
+        await tools.search_listings(
+            make_api(seen), min_price=400000, balcony=True, district=None, limit=3
+        )
         self.assertEqual(seen[0], {"minPrice": "400000", "balcony": "true", "pageSize": "3"})
 
     async def test_unknown_filters_are_dropped(self):
@@ -50,13 +96,17 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         result = await tools.search_listings(make_api(), limit=2)
         self.assertEqual(result["total"], 2)
         first = result["listings"][0]
-        self.assertEqual((first["id"], first["url"], first["features"]["balcony"]), (1, "/oferty/1", True))
+        self.assertEqual(
+            (first["id"], first["url"], first["features"]["balcony"]), (1, "/oferty/1", True)
+        )
         self.assertNotIn("hint", result)
 
     async def test_empty_result_tells_the_model_not_to_invent_offers(self):
         api = make_api()
+
         async def empty(params):
             return {"items": [], "page": 1, "pageSize": 8, "totalItems": 0, "totalPages": 0}
+
         api.search = empty
         result = await tools.search_listings(api)
         self.assertEqual(result["listings"], [])
@@ -89,7 +139,9 @@ class ListingTests(unittest.IsolatedAsyncioTestCase):
 class CompareTests(unittest.IsolatedAsyncioTestCase):
     async def test_best_values_are_computed_in_code_and_nulls_are_skipped(self):
         result = await tools.compare_listings(make_api(), [1, 3, 4])
-        self.assertEqual(result["best"], {"lowest_price": 4, "lowest_price_per_m2": 1, "largest_area": 3})
+        self.assertEqual(
+            result["best"], {"lowest_price": 4, "lowest_price_per_m2": 1, "largest_area": 3}
+        )
         elevator = next(r for r in result["rows"] if r["field"] == "Winda")
         self.assertEqual(elevator["values"], {"1": None, "3": None, "4": None})
 
@@ -108,7 +160,9 @@ class SimilarTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("oba mają: balkon", result["similar"][0]["why"])
 
     async def test_missing_values_score_zero_instead_of_matching(self):
-        score, why = tools.similarity({"district": None, "rooms": None}, {"district": None, "rooms": None})
+        score, why = tools.similarity(
+            {"district": None, "rooms": None}, {"district": None, "rooms": None}
+        )
         self.assertEqual((score, why), (0.0, []))
 
 
