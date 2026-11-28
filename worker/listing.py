@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 TAG = re.compile(r"<[^>]+>")
-LINE_BREAK = re.compile(r"<br\s*/?>|</p>", re.IGNORECASE)
+LINE_BREAK = re.compile(r"<br\s*/?>|</li>|</ul>|</ol>|</div>", re.IGNORECASE)
+PARAGRAPH_END = re.compile(r"</p>", re.IGNORECASE)
 BLANK_LINES = re.compile(r"\n\s*\n+")
 SPACES = re.compile(r"[ \t ]+")
 MAX_PHOTOS = 10
@@ -58,6 +59,8 @@ def decimal(value, places="0.01", upper=Decimal("10000000000")):
         number = Decimal(str(value).replace(",", ".").strip())
     except InvalidOperation:
         return None
+    if not number.is_finite():
+        return None
     return number.quantize(Decimal(places)) if 0 < number < upper else None
 
 
@@ -65,7 +68,7 @@ def clean_text(value):
     """Turn listing HTML into plain paragraphs. Returns None for empty text."""
     if not value:
         return None
-    text = html.unescape(TAG.sub("", LINE_BREAK.sub("\n", value)))
+    text = html.unescape(TAG.sub("", LINE_BREAK.sub("\n", PARAGRAPH_END.sub("\n\n", value))))
     lines = [SPACES.sub(" ", line).strip() for line in text.splitlines()]
     text = BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
     return text or None

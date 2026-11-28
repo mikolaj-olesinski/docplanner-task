@@ -4,11 +4,11 @@ Files live at PHOTO_DIR/<source>/<external_id>/<position>.jpg. The directory is 
 volume, never part of the repository. A photo already on disk is not downloaded again.
 """
 
+import http.client
 import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from web import USER_AGENT
@@ -52,7 +52,7 @@ def download(source, listing):
         if not target.exists():
             try:
                 data = fetch(url)
-            except (HTTPError, URLError, TimeoutError, ValueError):
+            except (OSError, http.client.HTTPException, ValueError):
                 photos.append(photo)
                 continue
             finally:

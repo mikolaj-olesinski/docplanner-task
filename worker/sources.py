@@ -8,6 +8,7 @@ from pathlib import Path
 import olx
 import otodom
 from listing import SourceBatch
+from web import SourceUnavailable
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 SAMPLE_SEED = 20261127
@@ -36,7 +37,14 @@ def sample(items, size, seed=SAMPLE_SEED):
 def read_live(source):
     if source.name == "otodom":
         slugs = sample(otodom.search_slugs(source.search_pages), source.sample_size)
-        return [otodom.fetch_offer(slug) for slug in slugs], otodom.parse_offer
+        records = []
+        for slug in slugs:
+            try:
+                records.append(otodom.fetch_offer(slug))
+            except SourceUnavailable:
+                # A withdrawn or throttled detail page costs one offer, not the whole run.
+                records.append(None)
+        return records, otodom.parse_offer
     offers = sample(olx.search_offers(source.search_pages), source.sample_size)
     return offers, olx.parse_offer
 
@@ -50,5 +58,9 @@ def read_fixture(source):
 def read_source(name, offline=False):
     source = SOURCES[name]
     records, parse = read_fixture(source) if offline else read_live(source)
-    listings = [listing for listing in map(parse, records) if listing is not None]
+    listings = [
+        listing
+        for listing in (parse(record) for record in records if record is not None)
+        if listing is not None
+    ]
     return SourceBatch(len(records), len(records) - len(listings), listings)

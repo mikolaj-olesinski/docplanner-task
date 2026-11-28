@@ -1,9 +1,12 @@
 import unittest
 from datetime import datetime
 from decimal import Decimal
+from unittest import mock
 
+import sources
 from listing import MAX_PHOTOS, clean_text, decimal, floor, photo_urls, rooms
 from sources import SOURCES, read_source, sample
+from web import SourceUnavailable
 
 
 class NormalizationTests(unittest.TestCase):
@@ -25,6 +28,33 @@ class NormalizationTests(unittest.TestCase):
     def test_description_html_becomes_plain_paragraphs(self):
         self.assertEqual(clean_text("A<br><br>B <b>bold</b>&nbsp;text"), "A\n\nB bold text")
         self.assertIsNone(clean_text("<br />"))
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_lists_and_paragraphs_keep_their_boundaries(self):
+        self.assertEqual(clean_text("<ul><li>Balkon</li><li>Garaż</li></ul>"), "Balkon\nGaraż")
+        self.assertEqual(clean_text("<p>A</p><p>B</p>"), "A\n\nB")
+
+    def test_non_finite_numbers_are_missing(self):
+        self.assertIsNone(decimal("NaN"))
+        self.assertIsNone(decimal("Infinity"))
+
+    def test_one_unavailable_detail_page_does_not_fail_the_run(self):
+        slugs = ["a", "b", "c"]
+
+        def fetch(slug):
+            if slug == "b":
+                raise SourceUnavailable("gone")
+            return {"slug": slug}
+
+        with (
+            mock.patch.object(sources.otodom, "search_slugs", return_value=slugs),
+            mock.patch.object(sources.otodom, "fetch_offer", side_effect=fetch),
+            mock.patch.object(sources.otodom, "parse_offer", side_effect=lambda r: r["slug"]),
+        ):
+            batch = read_source("otodom")
+        self.assertEqual((batch.fetched, batch.rejected), (3, 1))
+        self.assertEqual(sorted(batch.listings), ["a", "c"])
 
 
 class PhotoUrlTests(unittest.TestCase):
