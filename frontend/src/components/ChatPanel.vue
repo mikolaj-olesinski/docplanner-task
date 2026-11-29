@@ -142,7 +142,9 @@ async function send(text: string) {
       scroll();
     });
   } catch (error) {
-    reply.text ||= (error as Error).message;
+    // Keep what arrived, but say the answer is incomplete.
+    const message = (error as Error).message;
+    reply.text = reply.text && !reply.failed ? `${reply.text}\n\n${message}` : reply.text || message;
     reply.failed = true;
   } finally {
     session.busy = false;

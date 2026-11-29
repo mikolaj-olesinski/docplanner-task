@@ -138,3 +138,13 @@ test("brak sesji w czacie daje czytelny komunikat", async ({ page }) => {
   await page.getByRole("button", { name: "Wyślij" }).click();
   await expect(page.locator(".msg.failed")).toContainText("Sesja wygasła");
 });
+
+test("ucięty strumień odpowiedzi pokazuje błąd zamiast połowy odpowiedzi", async ({ page }) => {
+  await mockApi(page);
+  await mockChat(page, [sse([["token", { text: "Połowa odpo" }]])]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByRole("textbox").fill("Cześć");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Połączenie przerwane/)).toBeVisible();
+});
