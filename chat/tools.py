@@ -283,14 +283,18 @@ async def price_stats(api: ListingsApi, **filters) -> dict:
     """Count, median price and price per m² for the offers matching the filters, plus a split by district."""
 
     async def run():
-        items, page_number = [], 1
+        items, page_number, total = [], 1, 0
         while page_number <= STATS_PAGES:
             page = await api.search({**api_params(filters), "pageSize": 100, "page": page_number})
             items += page["items"]
+            total = page.get("totalItems", len(items))
             if page_number >= page["totalPages"]:
                 break
             page_number += 1
         result = _summary(items)
+        # Say so when the page cap cut the sample, so the numbers are not presented as complete.
+        result["matching_offers"] = max(total, len(items))
+        result["partial"] = len(items) < result["matching_offers"]
         if not filters.get("district"):
             groups: dict[str, list[dict]] = {}
             for i in items:

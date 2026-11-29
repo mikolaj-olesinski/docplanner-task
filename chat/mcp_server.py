@@ -121,7 +121,7 @@ async def price_stats(
     parking: bool | None = None,
     elevator: bool | None = None,
 ) -> dict:
-    """Count, median price and median price per m² of the matching offers, split by district. Use it for questions about the market."""
+    """Count, median price and median price per m² of the matching offers, split by district. Use it for questions about the market. If `partial` is true, the numbers cover only the first part of the matches (say so)."""
     return await tools.price_stats(
         api(),
         city=city,

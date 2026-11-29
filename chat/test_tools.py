@@ -176,6 +176,8 @@ class StatsTests(unittest.IsolatedAsyncioTestCase):
     async def test_medians_skip_missing_values_and_split_by_district(self):
         result = await tools.price_stats(make_api())
         self.assertEqual(result["count"], 4)
+        self.assertEqual(result["matching_offers"], 4)
+        self.assertFalse(result["partial"])
         self.assertEqual(result["median_price_pln"], 620000)
         self.assertEqual(result["median_price_per_m2_pln"], 15500)
         podgorze = next(d for d in result["by_district"] if d["district"] == "Podgórze")
