@@ -1,17 +1,16 @@
 # Next steps
 
-What is planned after the current prototype. Items 1, 3 and 6 are partly done (see below); the rest is not implemented. The LLM items depend on the [LiteLLM gateway](infrastructure.md#ai-gateway-litellm), which is already running.
+Follow-up work for the current prototype. AI features use the optional [LiteLLM gateway](infrastructure.md#ai-gateway-litellm).
 
 ## 1. More facts extracted from descriptions with an LLM
 
-**Done in part:** `worker/enrich.py` extracts balcony, parking, elevator, monthly fee, condition, and key-feature rows, with filters in the API and UI (see [LLM enrichment](infrastructure.md#llm-enrichment)). Still open: storage room, heating, year of construction, furnished, pets, a prompt version column, and the hand-labelled check below.
+**Done in part:** `worker/enrich.py` extracts balcony, parking, elevator, monthly fee, condition, and key-feature rows, with filters in the API and UI (see [LLM enrichment](infrastructure.md#llm-enrichment)). Still open: storage room, heating, year of construction, furnished, pets, a prompt version column.
 
 The structured fields cover price, area, rooms, floor, and market. The description holds more: balcony, garage or parking space, elevator, storage room, heating, year of construction, condition, furnished or not, pets allowed.
 
 - A job reads each description and returns a fixed JSON object with these facts. Each fact is true, false, or unknown, so unknown never turns into false.
 - The result goes into a separate table (or JSON column) with the model name and the prompt version, so a better model or prompt can re-run the extraction without losing the earlier result.
 - The facts become API filters and filter controls in the UI.
-- Check: compare the extracted values with a hand-labelled sample of about 30 offers before relying on them.
 
 ## 2. Better extraction
 
@@ -46,7 +45,7 @@ Done: the list has a map view with a price pin per offer that matches the filter
 
 **Done in part:** see [AI chat](chat.md). Two modes (advisor and conversation), an MCP server with search, compare, similar offers and statistics, a LangGraph agent, streaming answers, and checked citations. Still open:
 
-- Conversations are kept in the process memory only; a restart ends them. A MySQL checkpointer would keep them.
+- Conversation history persists in SQLite. A shared store would be needed for multiple chat instances.
 - The advisor profile covers budget, rooms, district, balcony, parking, elevator and fee, not floor, market or condition.
 - Similar offers use a fixed score, not text embeddings.
 - Token cost is not on a Grafana dashboard yet, and the rate limit is per process.
@@ -54,6 +53,6 @@ Done: the list has a map view with a price pin per offer that matches the filter
 
 ## Operations
 
-- Run the API as a Compose service with a read-only database account and the photo volume mounted read-only.
+- Give the API and workers separate database users with grants for their respective reads and writes.
 - Schedule imports, for example one job per source per day.
 - Track LLM cost and failures on a Grafana dashboard.

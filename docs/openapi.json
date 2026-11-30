@@ -288,7 +288,7 @@
           "Listings"
         ],
         "summary": "Get values for the filter form",
-        "description": "Returns the cities and districts that have offers and the lowest and highest price, area and room count.",
+        "description": "Returns available cities and districts, ranges for price, area and room count, and whether extracted amenity or fee data supports filters.",
         "operationId": "GetListingFilters",
         "responses": {
           "200": {
@@ -1560,7 +1560,8 @@
           "districts",
           "pricePln",
           "areaM2",
-          "rooms"
+          "rooms",
+          "hasAmenityFilters"
         ],
         "type": "object",
         "properties": {
@@ -1589,6 +1590,10 @@
           "rooms": {
             "description": "Fewest and most known rooms.",
             "$ref": "#/components/schemas/RangeOfint"
+          },
+          "hasAmenityFilters": {
+            "type": "boolean",
+            "description": "Whether any processed offer has an extracted balcony, parking, elevator or monthly fee that buyers can filter for."
           }
         },
         "description": "Values the filter form can offer."

@@ -29,7 +29,7 @@ npm run dev        # http://localhost:5173, proxies /api to http://localhost:508
 npm run build      # type check and production build
 ```
 
-The API must be reachable on port 5080; see the [API guide](api.md#run-it). With Compose, `docker compose up --build --detach --wait frontend` serves the built app with nginx at http://localhost:8080 and forwards `/api` to `API_UPSTREAM`.
+The [default Compose stack](../README.md#run-the-demo) exposes the built app on port 8080 and the API on port 5080. The local Vite server uses that API. Set `API_UPSTREAM` for nginx or `API_URL` for Vite when using a different API address.
 
 ## Tests
 

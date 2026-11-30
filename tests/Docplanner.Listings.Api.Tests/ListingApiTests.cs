@@ -227,6 +227,15 @@ public sealed class ListingApiTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Filters_endpoint_reports_availability_of_amenity_data()
+    {
+        using var body = JsonDocument.Parse(await api.Client.GetStringAsync("/api/listings/filters"));
+
+        Assert.True(body.RootElement.TryGetProperty("hasAmenityFilters", out var available));
+        Assert.True(available.GetBoolean());
+    }
+
+    [Fact]
     public async Task Published_openapi_document_matches_docs_openapi_json()
     {
         var served = await api.Client.GetStringAsync("/openapi/v1.json");

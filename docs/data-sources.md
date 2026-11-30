@@ -35,8 +35,8 @@ The Otodom and OLX terms do not permit reuse of listing content without the oper
 
 - The importer requests only pages that robots.txt allows, one request at a time per source, with a 1.5-second pause between requests. One import reads at most 3 search pages and 50 offers per source, plus up to 10 photos per offer from the CDN with a 0.25-second pause.
 - Imported offers stay in the local MySQL volume. They are not committed to Git and the prototype is not published. Tests and CI use small synthetic fixtures in the same JSON shape.
-- Contact details and seller names are not stored. Photos are downloaded to a local Docker volume for the private demo and are excluded from Git like the rest of the data. Each listing links back to the original offer.
-- A production version would need an agreement or a partner feed from the operator. The dane.gov.pl developer files remain a drop-in fallback with an open licence.
+- The adapters skip dedicated contact and seller fields. The retained descriptions may still contain details entered by advertisers. Photos are downloaded to a local Docker volume for the private demo and are excluded from Git like the rest of the data. Each listing links back to the original offer.
+- A production version would need an agreement or a partner feed from the operator. The open-licence dane.gov.pl developer files are an alternative source. They would need their own adapter and do not supply advertiser descriptions.
 
 ## Sampling
 

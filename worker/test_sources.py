@@ -1,10 +1,13 @@
 import unittest
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 
+import photos
 import sources
-from listing import MAX_PHOTOS, clean_text, decimal, floor, photo_urls, rooms
+from listing import MAX_PHOTOS, Listing, clean_text, decimal, floor, photo_urls, rooms
 from sources import SOURCES, read_source, sample
 from web import SourceUnavailable
 
@@ -66,6 +69,56 @@ class PhotoUrlTests(unittest.TestCase):
         )
         many = [f"https://cdn.example/{n}/image" for n in range(MAX_PHOTOS + 5)]
         self.assertEqual(len(photo_urls(many)), MAX_PHOTOS)
+
+
+class PhotoDownloadTests(unittest.TestCase):
+    def test_reordered_photos_reuse_the_files_for_their_urls(self):
+        first = "https://cdn.example/image?photo=a"
+        second = "https://cdn.example/image?photo=b"
+        images = {first: b"first photo", second: b"second photo"}
+        listing = Listing("123", "https://example.com/123", "Flat", photo_urls=[first, second])
+
+        with TemporaryDirectory() as directory:
+            photo_dir = Path(directory)
+            with (
+                mock.patch.object(photos, "PHOTO_DIR", photo_dir),
+                mock.patch.object(photos, "CDN_DELAY_SECONDS", 0),
+                mock.patch.object(photos, "fetch", side_effect=images.__getitem__) as fetch,
+            ):
+                original = photos.download("otodom", listing)
+                fetch.side_effect = AssertionError("Cache hit should not fetch the photo")
+                listing.photo_urls.reverse()
+                reordered = photos.download("otodom", listing)
+
+            self.assertEqual(
+                [
+                    (p.position, p.source_url, (photo_dir / p.local_path).read_bytes())
+                    for p in reordered
+                ],
+                [(0, second, b"second photo"), (1, first, b"first photo")],
+            )
+            self.assertEqual(
+                [p.local_path for p in reordered], [original[1].local_path, original[0].local_path]
+            )
+
+    def test_new_import_keeps_existing_position_based_files(self):
+        url = "https://cdn.example/image"
+        listing = Listing("123", "https://example.com/123", "Flat", photo_urls=[url])
+
+        with TemporaryDirectory() as directory:
+            photo_dir = Path(directory)
+            legacy_file = photo_dir / "otodom/123/0.jpg"
+            legacy_file.parent.mkdir(parents=True)
+            legacy_file.write_bytes(b"previous photo")
+            with (
+                mock.patch.object(photos, "PHOTO_DIR", photo_dir),
+                mock.patch.object(photos, "CDN_DELAY_SECONDS", 0),
+                mock.patch.object(photos, "fetch", return_value=b"current photo"),
+            ):
+                (photo,) = photos.download("otodom", listing)
+
+            self.assertEqual((photo_dir / photo.local_path).read_bytes(), b"current photo")
+            self.assertEqual(legacy_file.read_bytes(), b"previous photo")
 
 
 class OtodomFixtureTests(unittest.TestCase):

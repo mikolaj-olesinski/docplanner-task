@@ -22,7 +22,7 @@ public static class ListingEndpoints
                 TypedResults.Ok(await service.GetFiltersAsync(cancellationToken)))
             .WithName("GetListingFilters")
             .WithSummary("Get values for the filter form")
-            .WithDescription("Returns the cities and districts that have offers and the lowest and highest price, area and room count.");
+            .WithDescription("Returns available cities and districts, ranges for price, area and room count, and whether extracted amenity or fee data supports filters.");
 
         listings.MapGet("/map", async ([AsParameters] ListingQuery query, IListingService service, CancellationToken cancellationToken) =>
                 TypedResults.Ok(await service.GetMapAsync(query, cancellationToken)))

@@ -1,13 +1,14 @@
 """Download listing photos into the local photo volume.
 
-Files live at PHOTO_DIR/<source>/<external_id>/<position>.jpg. The directory is a Docker
-volume, never part of the repository. A photo already on disk is not downloaded again.
+Files live at PHOTO_DIR/<source>/<external_id>/<url_hash>.jpg. The directory is a Docker
+volume, never part of the repository. Each URL's file is reused across imports.
 """
 
 import http.client
 import os
 import time
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -27,8 +28,9 @@ class Photo:
     size_bytes: int | None = None
 
 
-def relative_path(source, external_id, position):
-    return f"{source}/{external_id}/{position}.jpg"
+def relative_path(source, external_id, url):
+    url_hash = sha256(url.encode("utf-8")).hexdigest()
+    return f"{source}/{external_id}/{url_hash}.jpg"
 
 
 def fetch(url):
@@ -47,7 +49,7 @@ def download(source, listing):
     photos = []
     for position, url in enumerate(listing.photo_urls):
         photo = Photo(position, url)
-        path = relative_path(source, listing.external_id, position)
+        path = relative_path(source, listing.external_id, url)
         target = PHOTO_DIR / path
         if not target.exists():
             try:

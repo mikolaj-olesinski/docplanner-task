@@ -5,7 +5,8 @@ import { getFavorites, getRecommendations, type ListingSummary, type Recommendat
 import ListingCard from "../components/ListingCard.vue";
 
 const items = ref<ListingSummary[] | null>(null);
-const recommendations = ref<Recommendation[]>([]);
+const recommendations = ref<Recommendation[] | null>(null);
+const recommendationsUnavailable = ref(false);
 const error = ref("");
 
 // A heart switched off here removes the card at once, without asking the server again.
@@ -16,15 +17,25 @@ async function load() {
   items.value = null;
   try {
     await start();
-    [items.value, recommendations.value] = await Promise.all([getFavorites(), getRecommendations()]);
+    items.value = await getFavorites();
   } catch (e) {
     error.value = (e as Error).message;
   }
 }
 onMounted(() => (document.title = "Ulubione · Mieszkania Kraków"));
-// Recommendations follow the favorites: reload them (without the full list) when a favorite is added or removed here.
-watch(() => favoriteIds.value.size, async () => {
-  if (items.value) recommendations.value = await getRecommendations().catch(() => recommendations.value);
+watch([items, favoriteIds], async ([favorites, ids], _, onCleanup) => {
+  recommendations.value = null;
+  recommendationsUnavailable.value = false;
+  if (!favorites?.length || !ids.size) return;
+
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  try {
+    const result = await getRecommendations(controller.signal);
+    if (!controller.signal.aborted) recommendations.value = result;
+  } catch {
+    if (!controller.signal.aborted) recommendationsUnavailable.value = true;
+  }
 });
 watch(epoch, load, { immediate: true });
 </script>
@@ -40,16 +51,20 @@ watch(epoch, load, { immediate: true });
       </p>
       <div v-else class="grid"><ListingCard v-for="l in shown" :key="l.id" :listing="l" /></div>
 
-      <section v-if="recommendations.length && shown.length" class="recommended" aria-labelledby="rec-title">
+      <section v-if="shown.length && (recommendationsUnavailable || !recommendations || recommendations.length)" class="recommended" aria-labelledby="rec-title">
         <h2 id="rec-title">Polecane dla Ciebie</h2>
-        <p class="muted">Oferty podobne do Twoich ulubionych: dzielnica, cena za m², metraż, liczba pokoi i wspólne udogodnienia.</p>
-        <div class="grid">
-          <ListingCard v-for="r in recommendations" :key="r.listing.id" :listing="r.listing">
-            <ul class="why" :aria-label="`Dlaczego polecamy: ${r.listing.title}`">
-              <li v-for="reason in r.reasons" :key="reason">{{ reason }}</li>
-            </ul>
-          </ListingCard>
-        </div>
+        <p v-if="recommendationsUnavailable" class="muted" role="status">Nie udało się pobrać polecanych ofert.</p>
+        <p v-else-if="!recommendations" class="muted" role="status">Ładowanie polecanych ofert…</p>
+        <template v-else>
+          <p class="muted">Oferty podobne do Twoich ulubionych: dzielnica, cena za m², metraż, liczba pokoi i wspólne udogodnienia.</p>
+          <div class="grid">
+            <ListingCard v-for="r in recommendations" :key="r.listing.id" :listing="r.listing">
+              <ul class="why" :aria-label="`Dlaczego polecamy: ${r.listing.title}`">
+                <li v-for="reason in r.reasons" :key="reason">{{ reason }}</li>
+              </ul>
+            </ListingCard>
+          </div>
+        </template>
       </section>
     </template>
   </section>

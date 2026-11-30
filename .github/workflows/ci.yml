@@ -96,7 +96,7 @@ jobs:
           path: frontend/test-results
 
   import-integration:
-    name: Import integration and Grafana
+    name: Compose demo, import and Grafana
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -106,27 +106,53 @@ jobs:
       - name: Start import infrastructure
         run: docker compose --env-file .env.example up --build --detach --wait --wait-timeout 120
       - name: Test worker and queues
-        run: docker compose --env-file .env.example exec -T worker-otodom python -m unittest -v test_sources test_integration
+        run: docker compose --env-file .env.example exec -T worker-otodom python -m unittest -v test_sources test_enrich test_integration
+      - name: Check listings and a photo through the frontend proxy
+        run: |
+          printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' |
+            docker compose --env-file .env.example exec -T worker-otodom sh -c 'base64 -d > /data/photos/compose-smoke.png'
+          python3 - <<'PY'
+          import json
+          from urllib.request import urlopen
+
+          def get(path):
+              with urlopen("http://127.0.0.1:8080/api" + path, timeout=5) as response:
+                  return json.load(response)
+
+          page = get("/listings?city=Krak%C3%B3w&minArea=40&maxArea=80")
+          assert page["totalItems"] > 0, "No fixture listings matched"
+          assert all(item["city"] == "Kraków" and 40 <= item["areaM2"] <= 80 for item in page["items"])
+          assert get("/listings/filters")["hasAmenityFilters"] is False
+          first = page["items"][0]
+          detail = get(f"/listings/{first['id']}")
+          assert detail["id"] == first["id"]
+          assert detail["sourceUrl"].startswith("https://")
+          with urlopen("http://127.0.0.1:8080/api/photos/compose-smoke.png", timeout=5) as response:
+              assert response.headers.get_content_type() == "image/png"
+              assert response.read(8) == bytes.fromhex("89504e470d0a1a0a")
+          PY
+      - name: Start optional services
+        run: docker compose --env-file .env.example --profile ai --profile monitoring up --build --detach --wait --wait-timeout 120
       - name: Test chat tools and agent
-        run: docker compose --env-file .env.example exec -T chat python -m unittest -v test_tools test_agent
+        run: docker compose --env-file .env.example --profile ai exec -T chat python -m unittest -v test_tools test_agent
       - name: Check Grafana dashboard
         shell: bash
         run: |
-          address=$(docker compose --env-file .env.example port grafana 3000)
+          address=$(docker compose --env-file .env.example --profile monitoring port grafana 3000)
           GRAFANA_ADMIN_PASSWORD="$(sed -n 's/^GRAFANA_ADMIN_PASSWORD=//p' .env.example)" \
             python3 scripts/check-grafana.py "http://$address"
       - name: Check LiteLLM proxy
         shell: bash
         run: |
-          address=$(docker compose --env-file .env.example port litellm 4000)
+          address=$(docker compose --env-file .env.example --profile ai port litellm 4000)
           LITELLM_MASTER_KEY="$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env.example)" \
             python3 scripts/check-litellm.py "http://$address"
       - name: Print container logs on failure
         if: failure()
-        run: docker compose --env-file .env.example logs --no-color --tail 50
+        run: docker compose --env-file .env.example --profile ai --profile monitoring logs --no-color --tail 50
       - name: Remove test infrastructure
         if: always()
-        run: docker compose --env-file .env.example down --volumes
+        run: docker compose --env-file .env.example --profile ai --profile monitoring down --volumes
 
   deliver:
     name: Package and publish container

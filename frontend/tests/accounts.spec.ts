@@ -33,6 +33,29 @@ test("strona ulubionych pokazuje zapisane oferty i polecane z powodami, a usuni�
   await expect(page.locator(".grid").first().locator(".card")).toHaveCount(1);
 });
 
+test("zapisane oferty są widoczne mimo opóźnienia i błędu polecanych ofert", async ({ page }) => {
+  const seen = await mockApi(page);
+  seen.account.favorites = [3];
+  let reply!: () => void;
+  const pending = new Promise<void>((resolve) => { reply = resolve; });
+  await page.route("**/api/me/recommendations", async (route) => {
+    await pending;
+    await route.fulfill({ status: 503 });
+  });
+  const requested = page.waitForRequest("**/api/me/recommendations");
+  const saved = page.getByRole("heading", { name: "Mieszkanie testowe 3", exact: true });
+  try {
+    await page.goto("/ulubione");
+    await requested;
+    await expect(saved).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Ładowanie polecanych ofert…" })).toBeVisible();
+  } finally {
+    reply();
+  }
+  await expect(page.getByText("Nie udało się pobrać polecanych ofert.")).toBeVisible();
+  await expect(saved).toBeVisible();
+});
+
 test("pusta strona ulubionych podpowiada, co zrobić", async ({ page }) => {
   await mockApi(page);
   await page.goto("/ulubione");
