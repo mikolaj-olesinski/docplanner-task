@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { epoch, start } from "../account";
 import { formatArea, formatPrice, formatRooms } from "../api";
 import { deleteThread, getThread, listThreads, newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
+import { t } from "../locale";
 import { parseMarkdown } from "../markdown";
 
 interface Message {
@@ -19,20 +20,29 @@ interface Session {
   busy: boolean;
 }
 
-const MODES: { id: ChatMode; label: string; intro: string; starters: string[] }[] = [
+const modes = computed<{ id: ChatMode; label: string; intro: string; starters: string[] }[]>(() => [
   {
     id: "advisor",
-    label: "Doradca",
-    intro: "Zadam kilka krótkich pytań o budżet, pokoje i dzielnicę, a potem pokażę pasujące oferty.",
-    starters: ["Zacznij dobieranie mieszkania"],
+    label: t("Doradca", "Advisor"),
+    intro: t(
+      "Zadam kilka krótkich pytań o budżet, pokoje i dzielnicę, a potem pokażę pasujące oferty.",
+      "I’ll ask a few questions about your budget, rooms and neighborhood, then show matching listings.",
+    ),
+    starters: [t("Zacznij dobieranie mieszkania", "Help me find an apartment")],
   },
   {
     id: "chat",
-    label: "Rozmowa",
-    intro: "Zapytaj o oferty z bazy: filtruj, porównuj, szukaj podobnych albo sprawdź ceny w dzielnicach.",
-    starters: ["Gdzie jest najtaniej za m²?", "Pokaż 2 pokoje z balkonem do 700 tys."],
+    label: t("Rozmowa", "Chat"),
+    intro: t(
+      "Zapytaj o oferty z bazy: filtruj, porównuj, szukaj podobnych albo sprawdź ceny w dzielnicach.",
+      "Ask about listings, compare offers, find similar apartments or check prices by district.",
+    ),
+    starters: [
+      t("Gdzie jest najtaniej za m²?", "Where is the price per square metre lowest?"),
+      t("Pokaż 2 pokoje z balkonem do 700 tys.", "Show 2-room apartments with a balcony under PLN 700,000."),
+    ],
   },
-];
+]);
 
 const open = ref(false);
 const mode = ref<ChatMode>("advisor");
@@ -43,7 +53,7 @@ const sessions = reactive<Record<ChatMode, Session>>({
   chat: { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false },
 });
 const current = () => sessions[mode.value];
-const modeInfo = () => MODES.find((m) => m.id === mode.value)!;
+const modeInfo = () => modes.value.find((m) => m.id === mode.value)!;
 
 const history = ref<ThreadInfo[]>([]);
 const showHistory = ref(false);
@@ -62,12 +72,12 @@ function fill(mode: ChatMode, thread: Awaited<ReturnType<typeof getThread>>) {
 /** Brings back the latest conversation of each mode, so a reload or a new visit continues where it stopped. */
 async function restore() {
   restored = epoch.value;
-  for (const m of MODES) Object.assign(sessions[m.id], { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false });
+  for (const m of modes.value) Object.assign(sessions[m.id], { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false });
   try {
     await start();
     history.value = await listThreads();
     await Promise.all(
-      MODES.map(async (m) => {
+      modes.value.map(async (m) => {
         const latest = history.value.find((t) => t.mode === m.id);
         if (!latest) return;
         const thread = await getThread(latest.threadId);
@@ -117,7 +127,7 @@ async function send(text: string) {
   draft.value = "";
   session.suggestions = [];
   session.busy = true;
-  session.status = "Myślę…";
+  session.status = "thinking";
   session.messages.push({ role: "user", text: message, cited: new Map() });
   const reply = reactive<Message>({ role: "assistant", text: "", cited: new Map() });
   session.messages.push(reply);
@@ -130,7 +140,7 @@ async function send(text: string) {
       } else if (e.event === "reset") {
         reply.text = "";
       } else if (e.event === "tool") {
-        session.status = toolLabel(e.data.name);
+        session.status = e.data.name;
       } else if (e.event === "suggestions") {
         session.suggestions = e.data.options;
       } else if (e.event === "citations") {
@@ -161,23 +171,23 @@ function reset() {
 </script>
 
 <template>
-  <button v-if="!open" class="chat-launch primary" type="button" @click="openPanel">Asystent AI</button>
-  <section v-else class="chat" aria-label="Asystent AI">
+  <button v-if="!open" class="chat-launch primary" type="button" @click="openPanel">{{ t("Asystent AI", "AI assistant") }}</button>
+  <section v-else class="chat" :aria-label='t("Asystent AI", "AI assistant")'>
     <header>
-      <div class="modes" role="radiogroup" aria-label="Tryb asystenta">
-        <button v-for="m in MODES" :key="m.id" type="button" role="radio" :aria-checked="mode === m.id" :class="{ on: mode === m.id }" @click="mode = m.id">
+      <div class="modes" role="radiogroup" :aria-label='t("Tryb asystenta", "Assistant mode")'>
+        <button v-for="m in modes" :key="m.id" type="button" role="radio" :aria-checked="mode === m.id" :class="{ on: mode === m.id }" @click="mode = m.id">
           {{ m.label }}
         </button>
       </div>
-      <button type="button" class="ghost small" :aria-expanded="showHistory" :disabled="!history.length" @click="showHistory = !showHistory">Historia</button>
-      <button type="button" class="ghost small" :disabled="!current().messages.length" @click="reset">Od nowa</button>
-      <button type="button" class="ghost small" aria-label="Zamknij czat" @click="open = false">×</button>
+      <button type="button" class="ghost small" :aria-expanded="showHistory" :disabled="!history.length" @click="showHistory = !showHistory">{{ t("Historia", "History") }}</button>
+      <button type="button" class="ghost small" :disabled="!current().messages.length" @click="reset">{{ t("Od nowa", "Start over") }}</button>
+      <button type="button" class="ghost small" :aria-label='t("Zamknij czat", "Close chat")' @click="open = false">×</button>
     </header>
 
-    <ul v-if="showHistory" class="history" aria-label="Poprzednie rozmowy">
-      <li v-for="t in history" :key="t.threadId">
-        <button type="button" class="open" @click="openThread(t)"><small>{{ t.mode === "advisor" ? "Doradca" : "Rozmowa" }}</small> {{ t.title }}</button>
-        <button type="button" class="ghost small" :aria-label="`Usuń rozmowę: ${t.title}`" @click="removeThread(t)">×</button>
+    <ul v-if="showHistory" class="history" :aria-label='t("Poprzednie rozmowy", "Previous conversations")'>
+      <li v-for="thread in history" :key="thread.threadId">
+        <button type="button" class="open" @click="openThread(thread)"><small>{{ modes.find((m) => m.id === thread.mode)?.label }}</small> {{ thread.title }}</button>
+        <button type="button" class="ghost small" :aria-label="`${t('Usuń rozmowę:', 'Delete conversation:')} ${thread.title}`" @click="removeThread(thread)">×</button>
       </li>
     </ul>
     <div v-else ref="log" class="log" role="log" aria-live="polite">
@@ -207,15 +217,15 @@ function reset() {
           </ul>
         </template>
       </div>
-      <p v-if="current().status" class="status" role="status">{{ current().status }}</p>
+      <p v-if="current().status" class="status" role="status">{{ toolLabel(current().status) }}</p>
     </div>
 
     <div class="chips" v-if="!current().busy">
       <button v-for="s in current().messages.length ? current().suggestions : modeInfo().starters" :key="s" type="button" class="ghost small" @click="send(s)">{{ s }}</button>
     </div>
     <form @submit.prevent="send(draft)">
-      <input v-model="draft" type="text" maxlength="1000" placeholder="Napisz wiadomość…" aria-label="Wiadomość" :disabled="current().busy" />
-      <button class="primary" type="submit" :disabled="current().busy || !draft.trim()">Wyślij</button>
+      <input v-model="draft" type="text" maxlength="1000" :placeholder='t("Napisz wiadomość…", "Write a message…")' :aria-label='t("Wiadomość", "Message")' :disabled="current().busy" />
+      <button class="primary" type="submit" :disabled="current().busy || !draft.trim()">{{ t("Wyślij", "Send") }}</button>
     </form>
   </section>
 </template>

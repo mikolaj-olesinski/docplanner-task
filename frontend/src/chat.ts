@@ -1,3 +1,5 @@
+import { t, type Translation } from "./locale";
+
 export type ChatMode = "advisor" | "chat";
 
 export interface CitedListing {
@@ -49,9 +51,13 @@ export async function sendMessage(
   });
   if (!response.ok || !response.body) {
     const problem = await response.json().catch(() => null);
-    throw new Error(
-      response.status === 429 ? "Za dużo wiadomości. Poczekaj chwilę." : (problem?.detail ?? "Asystent jest chwilowo niedostępny."),
-    );
+    if (response.status === 429) {
+      throw new Error(t("Za dużo wiadomości. Poczekaj chwilę.", "Too many messages. Please wait."));
+    }
+    throw new Error(t(
+      typeof problem?.detail === "string" ? problem.detail : "Asystent jest chwilowo niedostępny.",
+      response.status === 401 ? "Your session has expired. Reload the page to use the assistant." : "The assistant is temporarily unavailable.",
+    ));
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -66,12 +72,18 @@ export async function sendMessage(
       buffer = buffer.slice(end + 2);
       if (parsed) {
         if (parsed.event === "done" || parsed.event === "error") finished = true;
+        if (parsed.event === "error") {
+          const message = parsed.data.message;
+          parsed.data.message = t(message, message?.startsWith("Asystent potrzebował za wielu kroków")
+            ? "The assistant took too many steps. Try asking a simpler question."
+            : "The assistant is temporarily unavailable. Please try again.");
+        }
         onEvent(parsed);
       }
     }
   }
   // A stream that ends without "done" was cut off; do not show a half answer as a finished one.
-  if (!finished) throw new Error("Połączenie przerwane. Spróbuj ponownie.");
+  if (!finished) throw new Error(t("Połączenie przerwane. Spróbuj ponownie.", "The connection was interrupted. Please try again."));
 }
 
 export interface ThreadInfo {
@@ -94,7 +106,7 @@ export interface StoredThread extends ThreadInfo {
 
 async function chatRequest<T>(method: string, path: string): Promise<T> {
   const response = await fetch(`/api/chat/${path}`, { method });
-  if (!response.ok) throw new Error(`Czat odpowiedział ${response.status}.`);
+  if (!response.ok) throw new Error(t(`Czat odpowiedział ${response.status}.`, `Chat returned status ${response.status}.`));
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
@@ -106,19 +118,20 @@ export function newThreadId(): string {
   return crypto.randomUUID?.() ?? `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const TOOL_LABELS: Record<string, string> = {
-  search_listings: "Szukam ofert…",
-  get_listing: "Sprawdzam ofertę…",
-  get_listing_text: "Czytam opis oferty…",
-  compare_listings: "Porównuję oferty…",
-  find_similar: "Szukam podobnych ofert…",
-  price_stats: "Liczę statystyki cen…",
-  get_filters: "Sprawdzam dostępne dzielnice…",
-  set_profile: "Zapisuję Twoje preferencje…",
-  get_my_favorites: "Czytam Twoje ulubione…",
-  recommend_for_me: "Dobieram oferty do Twoich ulubionych…",
+const TOOL_LABELS: Record<string, Translation> = {
+  thinking: ["Myślę…", "Thinking…"],
+  search_listings: ["Szukam ofert…", "Searching listings…"],
+  get_listing: ["Sprawdzam ofertę…", "Checking the listing…"],
+  get_listing_text: ["Czytam opis oferty…", "Reading the description…"],
+  compare_listings: ["Porównuję oferty…", "Comparing listings…"],
+  find_similar: ["Szukam podobnych ofert…", "Finding similar listings…"],
+  price_stats: ["Liczę statystyki cen…", "Calculating prices…"],
+  get_filters: ["Sprawdzam dostępne dzielnice…", "Checking available districts…"],
+  set_profile: ["Zapisuję Twoje preferencje…", "Saving your preferences…"],
+  get_my_favorites: ["Czytam Twoje ulubione…", "Checking your favorites…"],
+  recommend_for_me: ["Dobieram oferty do Twoich ulubionych…", "Finding listings like your favorites…"],
 };
-export const toolLabel = (name: string) => TOOL_LABELS[name] ?? "Pracuję…";
+export const toolLabel = (name: string) => t(...(TOOL_LABELS[name] ?? ["Pracuję…", "Working…"]));
 
 const CITE = /\[#(\d+)\]/g;
 export type Piece = { text: string } | { id: number };

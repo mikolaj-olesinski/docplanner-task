@@ -4,7 +4,7 @@ A real estate listings prototype for apartments in Kraków. It combines offers f
 
 ## Take-home submission
 
-**[Product reasoning (one-page PDF)](docs/product-reasoning.pdf)** explains the data choices, AI, success metric, and priorities. The two user journeys below work without a model provider.
+**[Product reasoning (one-page PDF)](docs/product-reasoning.pdf)** explains the data choices, AI, success metric, and priorities. The user journeys below work without a model provider.
 
 ### Run the demo
 
@@ -20,10 +20,13 @@ Open [the app](http://localhost:8080) after the import finishes. The script prin
 
 **Real-data demo snapshot, 30 November 2026.** The local sample contained 100 imported offers, 50 from each portal. Of those, 56 matched Kraków and 40–80 m². The live import command is `scripts/import.sh`. Results depend on the portal response and the available offers. See [data sources and conditions of use](docs/data-sources.md).
 
-### Two user journeys
+### Demo scenarios
 
-1. **Find an apartment.** Select Kraków under **Miasto** and enter 40 and 80 under **Powierzchnia (m²)**. Apply the filters with **Zastosuj**. Open a result to check its price, area, description, and gallery, then return to the filtered list.
-2. **Shortlist and revisit.** Open an imported offer and select **Zapisz w ulubionych**. Open **Ulubione**, reload, and reopen the offer. Use **Zobacz ofertę w Otodom** or **Zobacz ofertę w OLX** to see where the buyer would continue. For the offline fixture, verify the source link on the detail page.
+Select **EN** in the header to follow the English steps. The app remembers your choice in this browser.
+
+1. **Find an apartment.** Select Kraków under **City** and enter 40 and 80 in the area fields. Select **Apply**, open a result to check its details, then return to the filtered list. Switch to **Map** to see the offers with coordinates.
+2. **Shortlist and revisit.** Save an imported offer to **Favorites**, reload that page, and reopen the offer. The listing detail links back to Otodom or OLX. The offline import uses fixture URLs.
+3. **Publish and edit.** Create an account, open **My listings**, and publish an offer. Open its public detail page to see the author name. Return to **My listings** to edit the price.
 
 ### Optional services
 

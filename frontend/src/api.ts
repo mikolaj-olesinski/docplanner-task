@@ -1,3 +1,5 @@
+import { formatNumber, intlLocale, t } from "./locale";
+
 export interface ListingSummary {
   id: number;
   title: string;
@@ -93,7 +95,7 @@ async function request<T>(method: string, path: string, options: { params?: Reco
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new ApiError(response.status, problem?.detail ?? problem?.title ?? "Nie udało się pobrać danych.");
+    throw new ApiError(response.status, problem?.detail ?? problem?.title ?? t("Nie udało się pobrać danych.", "Could not load the data."));
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -111,21 +113,24 @@ export const getFilters = () => get<Filters>("/listings/filters");
 export const photoUrl = (photo: Photo | string | null | undefined) =>
   photo == null ? null : typeof photo === "string" ? photo : photo.url;
 
-const pln = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
-const num = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
-export const formatPrice = (v: number | null) => (v == null ? "Cena na zapytanie" : pln.format(v));
-export const formatArea = (v: number | null) => (v == null ? "—" : `${num.format(v)} m²`);
-export const formatPerM2 = (v: number | null) => (v == null ? null : `${pln.format(v)} / m²`);
+const currency = (v: number) => formatNumber(v, { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
+export const formatPrice = (v: number | null) => (v == null ? t("Cena na zapytanie", "Price on request") : currency(v));
+export const formatArea = (v: number | null) => (v == null ? "—" : `${formatNumber(v, { maximumFractionDigits: 1 })} m²`);
+export const formatPerM2 = (v: number | null) => (v == null ? null : `${currency(v)} / m²`);
 export const formatRooms = (v: number | null) =>
-  v == null ? "—" : v === 1 ? "1 pokój" : v < 5 ? `${v} pokoje` : `${v} pokoi`;
-export const formatFloor = (v: number | null) => (v == null ? "—" : v === 0 ? "parter" : `${v}. piętro`);
+  v == null ? "—" : v === 1 ? t("1 pokój", "1 room") : t(v < 5 ? `${v} pokoje` : `${v} pokoi`, `${v} rooms`);
+export const formatFloor = (v: number | null) => (v == null ? "—" : v === 0 ? t("parter", "ground floor") : t(`${v}. piętro`, `floor ${v}`));
 export const formatMarket = (v: string | null) =>
-  v === "primary" ? "rynek pierwotny" : v === "secondary" ? "rynek wtórny" : "—";
+  v === "primary" ? t("rynek pierwotny", "new build") : v === "secondary" ? t("rynek wtórny", "resale") : "—";
 export const formatDate = (v: string | null) =>
-  v == null ? "—" : new Date(v).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
-export const formatCondition = (v: Features["condition"]) =>
-  v == null ? null : { toRenovate: "do remontu", good: "dobry", renovated: "po remoncie", new: "nowe / deweloperskie" }[v];
-export const formatFact = (v: boolean | null) => (v == null ? "brak informacji" : v ? "tak" : "nie");
+  v == null ? "—" : new Date(v).toLocaleDateString(intlLocale.value, { day: "numeric", month: "long", year: "numeric" });
+export const formatCondition = (v: Features["condition"]) => v == null ? null : {
+  toRenovate: t("do remontu", "needs renovation"),
+  good: t("dobry", "good"),
+  renovated: t("po remoncie", "renovated"),
+  new: t("nowe / deweloperskie", "new / developer finish"),
+}[v];
+export const formatFact = (v: boolean | null) => (v == null ? t("brak informacji", "not specified") : v ? t("tak", "yes") : t("nie", "no"));
 
 export interface Me {
   id: number;

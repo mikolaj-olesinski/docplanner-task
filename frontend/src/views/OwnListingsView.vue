@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import { favoriteIds, me, notice, start } from "../account";
 import {
   ApiError, deleteOwnListing, getListing, getOwnListings, publishListing, updateOwnListing,
   type ManualListingInput, type OwnListing,
 } from "../api";
+
+import { siteName, t, type Translation } from "../locale";
 
 type Draft = Omit<ManualListingInput, "pricePln" | "areaM2" | "rooms" | "floor" | "market"> & {
   pricePln: number | "";
@@ -20,11 +22,11 @@ const editor = ref<{ id: number | null; fields: Draft } | null>(null);
 const pendingDelete = ref<OwnListing | null>(null);
 const titleInput = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
-const error = ref("");
-const feedback = ref("");
+const error = ref<Translation | null>(null);
+const feedback = ref<Translation | null>(null);
 const reload = ref(0);
 
-onMounted(() => { document.title = "Moje oferty · Mieszkania Kraków"; });
+watchEffect(() => { document.title = `${t("Moje oferty", "My listings")} · ${siteName.value}`; });
 
 watch([accountId, reload], async ([id], _previous, onCleanup) => {
   const controller = new AbortController();
@@ -33,19 +35,19 @@ watch([accountId, reload], async ([id], _previous, onCleanup) => {
   editor.value = null;
   pendingDelete.value = null;
   busy.value = false;
-  error.value = "";
-  feedback.value = "";
+  error.value = null;
+  feedback.value = null;
   if (id === null) return;
   try {
     items.value = await getOwnListings(controller.signal);
   } catch {
-    if (!controller.signal.aborted) error.value = "Nie udało się pobrać Twoich ofert.";
+    if (!controller.signal.aborted) error.value = ["Nie udało się pobrać Twoich ofert.", "Could not load your listings."];
   }
 }, { immediate: true });
 
 async function openEditor(id: number | null, fields: Draft) {
-  feedback.value = "";
-  error.value = "";
+  feedback.value = null;
+  error.value = null;
   pendingDelete.value = null;
   editor.value = { id, fields };
   await nextTick();
@@ -62,8 +64,8 @@ function create() {
 async function edit(id: number) {
   const account = accountId.value;
   busy.value = true;
-  error.value = "";
-  feedback.value = "";
+  error.value = null;
+  feedback.value = null;
   try {
     const item = await getListing(String(id));
     if (accountId.value !== account) return;
@@ -73,7 +75,7 @@ async function edit(id: number) {
       rooms: item.rooms ?? "", floor: item.floor ?? "", market: item.market ?? "",
     });
   } catch {
-    if (accountId.value === account) error.value = "Nie udało się otworzyć oferty do edycji.";
+    if (accountId.value === account) error.value = ["Nie udało się otworzyć oferty do edycji.", "Could not open the listing for editing."];
   } finally {
     if (accountId.value === account) busy.value = false;
   }
@@ -92,7 +94,7 @@ async function save() {
     market: fields.market || null,
   };
   busy.value = true;
-  error.value = "";
+  error.value = null;
   try {
     let saved: OwnListing;
     if (id === null) {
@@ -104,13 +106,13 @@ async function save() {
     }
     if (accountId.value !== account || !items.value) return;
     items.value = id === null ? [saved, ...items.value] : items.value.map((item) => item.id === id ? saved : item);
-    feedback.value = id === null ? "Oferta została opublikowana." : "Zmiany zostały zapisane.";
+    feedback.value = id === null ? ["Oferta została opublikowana.", "Listing published."] : ["Zmiany zostały zapisane.", "Changes saved."];
     editor.value = null;
   } catch (e) {
     if (accountId.value === account) {
       error.value = e instanceof ApiError && e.status === 400
-        ? "Sprawdź podane dane. Nazwa autora nie może zawierać adresu e-mail."
-        : "Nie udało się zapisać oferty. Spróbuj ponownie.";
+        ? ["Sprawdź podane dane. Nazwa autora nie może zawierać adresu e-mail.", "Check the information you entered. The author name cannot contain an email address."]
+        : ["Nie udało się zapisać oferty. Spróbuj ponownie.", "Could not save the listing. Please try again."];
     }
   } finally {
     if (accountId.value === account) busy.value = false;
@@ -122,17 +124,17 @@ async function remove() {
   const account = accountId.value;
   const { id } = pendingDelete.value;
   busy.value = true;
-  error.value = "";
-  feedback.value = "";
+  error.value = null;
+  feedback.value = null;
   try {
     await deleteOwnListing(id);
     if (accountId.value !== account || !items.value) return;
     items.value = items.value.filter((item) => item.id !== id);
     favoriteIds.value.delete(id);
     pendingDelete.value = null;
-    feedback.value = "Oferta została usunięta.";
+    feedback.value = ["Oferta została usunięta.", "Listing removed."];
   } catch {
-    if (accountId.value === account) error.value = "Nie udało się usunąć oferty. Spróbuj ponownie.";
+    if (accountId.value === account) error.value = ["Nie udało się usunąć oferty. Spróbuj ponownie.", "Could not remove the listing. Please try again."];
   } finally {
     if (accountId.value === account) busy.value = false;
   }
@@ -142,72 +144,72 @@ async function remove() {
 <template>
   <section class="own-listings" aria-labelledby="my-listings-title">
     <div class="heading">
-      <h1 id="my-listings-title">Moje oferty</h1>
-      <button v-if="items && !editor" type="button" class="primary" :disabled="busy" @click="create">Dodaj ofertę</button>
+      <h1 id="my-listings-title">{{ t("Moje oferty", "My listings") }}</h1>
+      <button v-if="items && !editor" type="button" class="primary" :disabled="busy" @click="create">{{ t("Dodaj ofertę", "Add listing") }}</button>
     </div>
 
-    <p v-if="!me && !notice" class="state" role="status">Ładowanie…</p>
+    <p v-if="!me && !notice" class="state" role="status">{{ t("Ładowanie…", "Loading…") }}</p>
     <p v-else-if="!me" class="state error" role="alert">
-      Nie udało się otworzyć konta. <button type="button" class="ghost" @click="start">Spróbuj ponownie</button>
+      {{ t("Nie udało się otworzyć konta.", "Could not open your account.") }} <button type="button" class="ghost" @click="start">{{ t("Spróbuj ponownie", "Try again") }}</button>
     </p>
-    <p v-else-if="me.isGuest" class="state">Zaloguj się lub załóż konto, aby publikować oferty.</p>
+    <p v-else-if="me.isGuest" class="state">{{ t("Zaloguj się lub załóż konto, aby publikować oferty.", "Sign in or create an account to publish listings.") }}</p>
     <template v-else>
       <p v-if="error" class="state error" role="alert">
-        {{ error }}
-        <button v-if="!items" type="button" class="ghost" @click="reload++">Spróbuj ponownie</button>
+        {{ t(...error) }}
+        <button v-if="!items" type="button" class="ghost" @click="reload++">{{ t("Spróbuj ponownie", "Try again") }}</button>
       </p>
-      <p v-if="feedback" class="feedback" role="status">{{ feedback }}</p>
-      <p v-if="!items && !error" class="state" role="status">Ładowanie ofert…</p>
+      <p v-if="feedback" class="feedback" role="status">{{ t(...feedback) }}</p>
+      <p v-if="!items && !error" class="state" role="status">{{ t("Ładowanie ofert…", "Loading listings…") }}</p>
 
       <form v-if="editor" class="editor" @submit.prevent="save">
-        <h2>{{ editor.id === null ? "Nowa oferta" : "Edytuj ofertę" }}</h2>
+        <h2>{{ editor.id === null ? t("Nowa oferta", "New listing") : t("Edytuj ofertę", "Edit listing") }}</h2>
         <fieldset :disabled="busy">
-          <label>Tytuł <input ref="titleInput" v-model.trim="editor.fields.title" required maxlength="255" /></label>
+          <label>{{ t("Tytuł", "Title") }} <input ref="titleInput" v-model.trim="editor.fields.title" required maxlength="255" /></label>
           <label>
-            Nazwa autora
+            {{ t("Nazwa autora", "Author name") }}
             <input v-model.trim="editor.fields.authorName" required maxlength="60" pattern="[^@]+" aria-describedby="author-help" />
           </label>
-          <p id="author-help" class="hint">Ta nazwa będzie widoczna przy ofercie. Podaj nazwę bez adresu e-mail.</p>
+          <p id="author-help" class="hint">{{ t("Ta nazwa będzie widoczna przy ofercie. Podaj nazwę bez adresu e-mail.", "This name appears on your listing. Enter a name without an email address.") }}</p>
           <div class="form-row">
-            <label>Miasto <input v-model.trim="editor.fields.city" required maxlength="100" /></label>
-            <label>Dzielnica <input v-model.trim="editor.fields.district" maxlength="100" /></label>
+            <label>{{ t("Miasto", "City") }} <input v-model.trim="editor.fields.city" required maxlength="100" /></label>
+            <label>{{ t("Dzielnica", "District") }} <input v-model.trim="editor.fields.district" maxlength="100" /></label>
           </div>
           <div class="form-row">
-            <label>Cena (zł) <input v-model.number="editor.fields.pricePln" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
-            <label>Powierzchnia (m²) <input v-model.number="editor.fields.areaM2" type="number" min="1" max="9999.99" step="0.01" required /></label>
+            <label>{{ t("Cena (zł)", "Price (PLN)") }} <input v-model.number="editor.fields.pricePln" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
+            <label>{{ t("Powierzchnia (m²)", "Floor area (m²)") }} <input v-model.number="editor.fields.areaM2" type="number" min="1" max="9999.99" step="0.01" required /></label>
           </div>
           <div class="form-row">
-            <label>Pokoje <input v-model.number="editor.fields.rooms" type="number" min="1" max="255" /></label>
-            <label>Piętro <input v-model.number="editor.fields.floor" type="number" min="0" max="255" /></label>
+            <label>{{ t("Pokoje", "Rooms") }} <input v-model.number="editor.fields.rooms" type="number" min="1" max="255" /></label>
+            <label>{{ t("Piętro", "Floor") }} <input v-model.number="editor.fields.floor" type="number" min="0" max="255" /></label>
           </div>
-          <label>Rynek
+          <label>{{ t("Rynek", "Market") }}
             <select v-model="editor.fields.market">
-              <option value="">Brak informacji</option>
-              <option value="primary">Pierwotny</option>
-              <option value="secondary">Wtórny</option>
+              <option value="">{{ t("Brak informacji", "Unknown") }}</option>
+              <option value="primary">{{ t("Pierwotny", "New build") }}</option>
+              <option value="secondary">{{ t("Wtórny", "Resale") }}</option>
             </select>
           </label>
-          <label>Opis <textarea v-model.trim="editor.fields.description" maxlength="6000" rows="5"></textarea></label>
+          <label>{{ t("Opis", "Description") }} <textarea v-model.trim="editor.fields.description" maxlength="6000" rows="5"></textarea></label>
           <div class="actions">
-            <button type="submit" class="primary">{{ busy ? "Zapisywanie…" : editor.id === null ? "Opublikuj" : "Zapisz zmiany" }}</button>
-            <button type="button" class="ghost" @click="editor = null; error = ''">Anuluj</button>
+            <button type="submit" class="primary">{{ busy ? t("Zapisywanie…", "Saving…") : editor.id === null ? t("Opublikuj", "Publish") : t("Zapisz zmiany", "Save changes") }}</button>
+            <button type="button" class="ghost" @click="editor = null; error = null">{{ t("Anuluj", "Cancel") }}</button>
           </div>
         </fieldset>
       </form>
       <template v-else-if="items">
-        <p v-if="!items.length" class="state">Nie masz jeszcze własnych ofert.</p>
+        <p v-if="!items.length" class="state">{{ t("Nie masz jeszcze własnych ofert.", "You have no listings yet.") }}</p>
         <ul v-else class="owned">
           <li v-for="item in items" :key="item.id">
             <RouterLink :to="{ name: 'detail', params: { id: item.id } }">{{ item.title }}</RouterLink>
             <div class="actions">
-              <button type="button" class="ghost" :disabled="busy" :aria-label="'Edytuj ofertę: ' + item.title" @click="edit(item.id)">Edytuj</button>
-              <button type="button" class="ghost" :disabled="busy" :aria-label="'Usuń ofertę: ' + item.title" @click="pendingDelete = item; error = ''; feedback = ''">Usuń</button>
+              <button type="button" class="ghost" :disabled="busy" :aria-label="t('Edytuj ofertę: ', 'Edit listing: ') + item.title" @click="edit(item.id)">{{ t("Edytuj", "Edit") }}</button>
+              <button type="button" class="ghost" :disabled="busy" :aria-label="t('Usuń ofertę: ', 'Remove listing: ') + item.title" @click="pendingDelete = item; error = null; feedback = null">{{ t("Usuń", "Remove") }}</button>
             </div>
             <div v-if="pendingDelete?.id === item.id" class="confirm">
-              <p>Usunąć tę ofertę? Zniknie z listy wyników i ulubionych.</p>
+              <p>{{ t("Usunąć tę ofertę? Zniknie z listy wyników i ulubionych.", "Remove this listing? It will disappear from search results and favorites.") }}</p>
               <div class="actions">
-                <button type="button" class="ghost" :disabled="busy" @click="pendingDelete = null; error = ''">Anuluj</button>
-                <button type="button" class="danger" :disabled="busy" @click="remove">Potwierdź usunięcie</button>
+                <button type="button" class="ghost" :disabled="busy" @click="pendingDelete = null; error = null">{{ t("Anuluj", "Cancel") }}</button>
+                <button type="button" class="danger" :disabled="busy" @click="remove">{{ t("Potwierdź usunięcie", "Confirm removal") }}</button>
               </div>
             </div>
           </li>

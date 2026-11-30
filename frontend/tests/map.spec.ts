@@ -46,3 +46,20 @@ test("strona oferty pokazuje mapkę, a oferta bez współrzędnych jej nie ma", 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Lokalizacja" })).toHaveCount(0);
 });
+
+test("leaving the map during zoom does not report a browser error", async ({ page }) => {
+  await mockApi(page);
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  await page.goto("/?view=map");
+
+  await page.locator(".leaflet-control-zoom-in").evaluate(async (zoom) => {
+    (zoom as HTMLAnchorElement).click();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page.getByRole("button", { name: "Lista" }).click();
+  await expect(page.locator(".card").first()).toBeVisible();
+  // Leaflet's zoom transition fallback runs 250 ms after starting a zoom.
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+});

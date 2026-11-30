@@ -2,19 +2,20 @@
 import { nextTick, ref, watch } from "vue";
 import { ApiError } from "../api";
 import { login, register } from "../account";
+import { t, type Translation } from "../locale";
 
 const open = defineModel<boolean>({ required: true });
 const dialog = ref<HTMLDialogElement | null>(null);
 const mode = ref<"login" | "register">("register");
 const email = ref("");
 const password = ref("");
-const error = ref("");
+const error = ref<Translation | null>(null);
 const busy = ref(false);
 
 watch(open, async (value) => {
   await nextTick();
   if (value && !dialog.value?.open) {
-    error.value = "";
+    error.value = null;
     password.value = "";
     dialog.value?.showModal();
   } else if (!value && dialog.value?.open) {
@@ -24,7 +25,7 @@ watch(open, async (value) => {
 
 async function submit() {
   busy.value = true;
-  error.value = "";
+  error.value = null;
   try {
     await (mode.value === "register" ? register : login)(email.value.trim(), password.value);
     password.value = "";
@@ -32,12 +33,12 @@ async function submit() {
   } catch (e) {
     error.value =
       e instanceof ApiError && e.status === 400
-        ? "Podaj poprawny adres e-mail i hasło (co najmniej 8 znaków)."
+        ? ["Podaj poprawny adres e-mail i hasło (co najmniej 8 znaków).", "Enter a valid email and a password of at least 8 characters."]
         : e instanceof ApiError && e.status === 401
-          ? "Nieprawidłowy e-mail lub hasło."
+          ? ["Nieprawidłowy e-mail lub hasło.", "Incorrect email or password."]
           : e instanceof ApiError && e.status === 409
-            ? "Konto z tym adresem już istnieje. Zaloguj się."
-            : "Nie udało się. Spróbuj ponownie.";
+            ? ["Konto z tym adresem już istnieje. Zaloguj się.", "An account already exists for this email. Sign in."]
+            : ["Nie udało się. Spróbuj ponownie.", "Something went wrong. Please try again."];
   } finally {
     busy.value = false;
   }
@@ -48,21 +49,21 @@ async function submit() {
   <dialog ref="dialog" class="auth" aria-labelledby="auth-title" @close="open = false">
     <form @submit.prevent="submit">
       <div class="head">
-        <h2 id="auth-title">{{ mode === "register" ? "Załóż konto" : "Zaloguj się" }}</h2>
-        <button type="button" class="ghost" aria-label="Zamknij" @click="open = false">×</button>
+        <h2 id="auth-title">{{ mode === "register" ? t("Załóż konto", "Create account") : t("Zaloguj się", "Sign in") }}</h2>
+        <button type="button" class="ghost" :aria-label='t("Zamknij", "Close")' @click="open = false">×</button>
       </div>
-      <div class="tabs" role="radiogroup" aria-label="Rodzaj formularza">
-        <button type="button" role="radio" :aria-checked="mode === 'register'" :class="{ on: mode === 'register' }" @click="mode = 'register'">Nowe konto</button>
-        <button type="button" role="radio" :aria-checked="mode === 'login'" :class="{ on: mode === 'login' }" @click="mode = 'login'">Mam konto</button>
+      <div class="tabs" role="radiogroup" :aria-label='t("Rodzaj formularza", "Account action")'>
+        <button type="button" role="radio" :aria-checked="mode === 'register'" :class="{ on: mode === 'register' }" @click="mode = 'register'">{{ t("Nowe konto", "New account") }}</button>
+        <button type="button" role="radio" :aria-checked="mode === 'login'" :class="{ on: mode === 'login' }" @click="mode = 'login'">{{ t("Mam konto", "Existing account") }}</button>
       </div>
       <p class="muted">
-        <template v-if="mode === 'register'">Ulubione i rozmowy z asystentem, które masz teraz, zostaną przy koncie.</template>
-        <template v-else>Ulubione zapisane w tej przeglądarce dołączą do Twojego konta.</template>
+        <template v-if="mode === 'register'">{{ t("Ulubione i rozmowy z asystentem, które masz teraz, zostaną przy koncie.", "Your saved favorites and chats will be linked to this account.") }}</template>
+        <template v-else>{{ t("Ulubione zapisane w tej przeglądarce dołączą do Twojego konta.", "Favorites saved in this browser will be added to your account.") }}</template>
       </p>
-      <label>E-mail <input v-model="email" type="email" autocomplete="email" required maxlength="254" /></label>
-      <label>Hasło <input v-model="password" type="password" :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" required minlength="8" maxlength="128" /></label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="primary" type="submit" :disabled="busy">{{ mode === "register" ? "Załóż konto" : "Zaloguj się" }}</button>
+      <label>{{ t("E-mail", "Email") }} <input v-model="email" type="email" autocomplete="email" required maxlength="254" /></label>
+      <label>{{ t("Hasło", "Password") }} <input v-model="password" type="password" :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" required minlength="8" maxlength="128" /></label>
+      <p v-if="error" class="error" role="alert">{{ t(...error) }}</p>
+      <button class="primary" type="submit" :disabled="busy">{{ mode === "register" ? t("Załóż konto", "Create account") : t("Zaloguj się", "Sign in") }}</button>
     </form>
   </dialog>
 </template>

@@ -20,6 +20,10 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It uses shared rea
 - `components/ChatPanel.vue` is the [AI chat](chat.md) panel, shown on every page. It restores the latest conversation of each mode on open and has a history list. `src/chat.ts` reads the event stream of `POST /api/chat`. Two modes keep separate conversations; only offers confirmed by the service become links.
 - Photo URLs from the API are used as given. Stored photos are paths on the API, so they go through the same `/api` proxy as the data.
 
+## Interface language
+
+The header offers **PL** and **EN**. Polish is the default. The choice is stored in the browser and updates the current page without changing its URL, filters or draft. `src/locale.ts` owns the language choice and locale-aware formatting. Amounts are in PLN in both languages. Imported and user-written listing content keeps its original wording, and the assistant replies in the language of the conversation.
+
 ## Run
 
 ```sh
