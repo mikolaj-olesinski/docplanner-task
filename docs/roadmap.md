@@ -45,10 +45,10 @@ Done: the list has a map view with a price pin per offer that matches the filter
 
 **Done in part:** see [AI chat](chat.md). Two modes (advisor and conversation), an MCP server with search, compare, similar offers and statistics, a LangGraph agent, streaming answers, and checked citations. Still open:
 
-- Conversation history persists in SQLite. A shared store would be needed for multiple chat instances.
+- Conversation history, the thread list and the rate limit counters are in MySQL, so the chat service itself keeps no state. Not yet tried with two instances behind a load balancer. Checkpoints still grow with the length of a conversation (each step stores the whole state).
 - The advisor profile covers budget, rooms, district, balcony, parking, elevator and fee, not floor, market or condition.
 - Similar offers use a fixed score, not text embeddings.
-- Token cost is not on a Grafana dashboard yet, and the rate limit is per process.
+- Token cost is not on a Grafana dashboard yet, and the per-minute rate limit is now shared (the cap on concurrent streams is per process).
 - There is no scripted evaluation of the real model's answers; the questions to try by hand are in the chat guide.
 
 ## Operations

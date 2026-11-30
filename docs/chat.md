@@ -8,7 +8,7 @@ flowchart LR
     Chat -->|"GET /api/me · favorites"| API
     Chat -->|"model calls"| LLM["LiteLLM · listings-llm"]
     Chat -->|"MCP · X-Session-Token header"| MCP["listings-mcp · FastMCP"]
-    Chat --- DB[("chat.sqlite · conversations")]
+    Chat --- DB[("MySQL database chat · conversations, checkpoints, counters")]
     MCP -->|"GET /api/listings…"| API["Listings API"]
 ```
 
@@ -19,7 +19,7 @@ Both services are built from `chat/` (one image, two commands) and defined in th
 | Service | Command | Role |
 | --- | --- | --- |
 | `listings-mcp` | `python mcp_server.py` | MCP server with the tools below. Read-only, talks only to the listings API (`API_UPSTREAM`, by default the Compose API service) |
-| `chat` | `uvicorn app:create_app --factory` | LangGraph agent, the streaming endpoint `POST /api/chat` and the conversation endpoints. nginx forwards `/api/chat` and `/api/chat/*` here. Conversations live in the `chat-data` volume |
+| `chat` | `uvicorn app:create_app --factory` | LangGraph agent, the streaming endpoint `POST /api/chat` and the conversation endpoints. nginx forwards `/api/chat` and `/api/chat/*` here. Conversations live in the `chat` MySQL database |
 
 The MCP server is a separate process on purpose: the tools can be reused by any MCP client (for example Claude Desktop pointed at `http://localhost:8000/mcp` if you publish the port), and the agent can be tested with a fake model and fake tools.
 
@@ -42,7 +42,7 @@ The agent also has one local tool: `set_profile` (saves what the user wants into
 
 ## The agent
 
-One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite checkpointer (`langgraph-checkpoint-sqlite`) keyed by user and `threadId`. A turn is limited to 20 graph steps and 900 output tokens.
+One LangGraph graph: `agent → tools → agent … → answer`, with a MySQL checkpointer (`langgraph-checkpoint-mysql`) keyed by user and `threadId`. A turn is limited to 20 graph steps and 900 output tokens.
 
 - `mode` is part of the state and only changes the system prompt. *Advisor* asks one question per message (budget, rooms, district, must-haves, fee), saves each answer with `set_profile`, searches once enough is known and offers to narrow or show similar offers. *Conversation* picks tools freely.
 - The profile is injected into the system prompt on every call, so it survives the history limit (the last 16 messages are sent to the model).
@@ -52,8 +52,10 @@ One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite c
 
 ## Sessions and memory
 
-- Every endpoint needs the session cookie. The chat service asks `GET /api/me` with it and answers `401` without a valid session; the rate limit counts per user (`CHAT_RATE_LIMIT`, default 20 messages a minute). Because a guest costs nothing to create, nginx also limits each visitor address to 30 chat requests a minute (burst 10, then `429`), and the service answers at most `CHAT_MAX_CONCURRENT_TURNS` (default 8) streams at once; more visitors get `429` "busy". The hard ceiling on cost is the LiteLLM budget (see [Spending limit](infrastructure.md#spending-limit)); when it is used up the chat says so.
-- Conversations are stored in SQLite (`CHAT_DB`, default `/data/chat.sqlite`, the `chat-data` volume): the LangGraph checkpoints, which hold the messages, and a small `threads` table (user, thread id, mode, title from the first question, times). A checkpoint key is `u<user id>:<threadId>`, so a thread id from the browser can never reach another user's conversation. At most 30 conversations per user; the oldest are deleted.
+- Every endpoint needs the session cookie. The chat service asks `GET /api/me` with it and answers `401` without a valid session; the rate limit counts per user (`CHAT_RATE_LIMIT`, default 20 messages a minute, counted in the shared database so it holds with any number of instances). Because a guest costs nothing to create, nginx also limits each visitor address to 30 chat requests a minute (burst 10, then `429`), and the service answers at most `CHAT_MAX_CONCURRENT_TURNS` (default 8) streams at once; more visitors get `429` "busy". The hard ceiling on cost is the LiteLLM budget (see [Spending limit](infrastructure.md#spending-limit)); when it is used up the chat says so.
+- Conversations are stored in their own MySQL database, `chat` (`CHAT_DB_URL`, user `chat`, created by `infra/mysql/05-chat-database.sh`; the service creates its tables at start). It holds the LangGraph checkpoints, which hold the messages, `chat_threads` (user, thread id, mode, title from the first question, times) and `chat_hits` (messages per user and minute, for the rate limit). A checkpoint key is `u<user id>:<threadId>`, so a thread id from the browser can never reach another user's conversation. At most 30 conversations per user; the oldest are deleted, and so is every conversation idle for 30 days (`CHAT_EXPIRE_DAYS`), which also clears what abandoned guests leave behind.
+- **Several instances.** The chat process keeps no conversation state: history, the thread list and the rate limit counters are in MySQL, and each request carries the session cookie, so a load balancer may send a visitor's next message to any instance. The only per-process state is the cap on streams answered at once. Running `docker compose up --scale chat=2` needs a load balancer in front (the `chat` service publishes no port, nginx reaches it by name, and Docker's DNS then rotates between instances for new connections only).
+- Changing from the earlier SQLite file: conversations kept in the `chat-data` volume are not carried over.
 - A page reload or a new visit restores the latest conversation of each mode: the browser lists the threads, loads them and goes on with the same `threadId`. The history button lists older ones, with delete. Restored answers are rebuilt from the stored messages: the final text of each turn, with citations checked against that turn's tool results and the answer buttons of the last turn.
 - A guest keeps conversations as long as the cookie lives (90 days). Registering keeps them (same user). Logging in to an existing account switches to that account's conversations; the guest's are not merged.
 
