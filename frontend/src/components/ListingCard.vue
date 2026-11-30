@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { formatArea, formatFloor, formatPerM2, formatPrice, formatRooms, photoUrl, type ListingSummary } from "../api";
+import { t } from "../locale";
 import FavoriteButton from "./FavoriteButton.vue";
 import PhotoFrame from "./PhotoFrame.vue";
 
@@ -19,8 +20,8 @@ const place = computed(() => [props.listing.district, props.listing.city].filter
         <small v-if="formatPerM2(listing.pricePerM2Pln)">{{ formatPerM2(listing.pricePerM2Pln) }}</small>
       </p>
       <h2>{{ listing.title }}</h2>
-      <p class="place">{{ place || "Lokalizacja nieznana" }}</p>
-      <p v-if="listing.authorName" class="place">Dodano przez: {{ listing.authorName }}</p>
+      <p class="place">{{ place || t("Lokalizacja nieznana", "Location unknown") }}</p>
+      <p v-if="listing.authorName" class="place">{{ t(`Dodano przez: ${listing.authorName}`, `Posted by ${listing.authorName}`) }}</p>
       <ul class="facts">
         <li>{{ formatArea(listing.areaM2) }}</li>
         <li>{{ formatRooms(listing.rooms) }}</li>

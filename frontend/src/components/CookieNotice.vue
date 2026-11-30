@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { t } from "../locale";
 
 const KEY = "cookie-notice-seen";
 function seen() {
@@ -21,12 +22,14 @@ function dismiss() {
 </script>
 
 <template>
-  <aside v-if="visible" class="cookies" role="region" aria-label="Informacja o ciasteczkach">
+  <aside v-if="visible" class="cookies" role="region" :aria-label='t("Informacja o ciasteczkach", "Cookie notice")'>
     <p>
-      Używamy jednego ciasteczka sesji. Dzięki niemu pamiętamy Twoje ulubione oferty i rozmowy z asystentem. Jest niedostępne
-      dla skryptów, a reklamowych ani analitycznych ciasteczek nie ma.
+      {{ t(
+        "Używamy jednego ciasteczka sesji. Dzięki niemu pamiętamy Twoje ulubione oferty i rozmowy z asystentem. Jest niedostępne dla skryptów, a reklamowych ani analitycznych ciasteczek nie ma.",
+        "We use one session cookie to remember your favorites and chats. Scripts cannot access it. We use no advertising or analytics cookies.",
+      ) }}
     </p>
-    <button type="button" class="primary" @click="dismiss">Rozumiem</button>
+    <button type="button" class="primary" @click="dismiss">{{ t("Rozumiem", "Got it") }}</button>
   </aside>
 </template>
 

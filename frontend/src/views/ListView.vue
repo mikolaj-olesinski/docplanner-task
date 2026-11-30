@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { getFilters, getListings, getMap, type Filters, type MapPoint, type Page } from "../api";
+import { ApiError, getFilters, getListings, getMap, type Filters, type MapPoint, type Page } from "../api";
 import ListingCard from "../components/ListingCard.vue";
+import { formatNumber, siteName, t } from "../locale";
 // Leaflet is loaded only when the map is opened.
 const ListingsMap = defineAsyncComponent(() => import("../components/ListingsMap.vue"));
 
@@ -35,9 +36,11 @@ const amenityFiltersUnavailable = computed(() => filters.value?.hasAmenityFilter
 const amenityFiltersApplied = computed(() => AMENITY_FIELDS.some((field) => params.value[field]));
 const data = ref<Page | null>(null);
 const points = ref<MapPoint[] | null>(null);
-const error = ref<string | null>(null);
+const error = ref<Error | null>(null);
 const loading = ref(false);
 const showFilters = ref(false);
+
+watchEffect(() => { document.title = siteName.value; });
 
 onMounted(async () => {
   try {
@@ -70,7 +73,7 @@ async function load() {
     if ((e as Error).name === "AbortError") return;
     data.value = null;
     points.value = null;
-    error.value = (e as Error).message;
+    error.value = e as Error;
   } finally {
     if (!mine.signal.aborted) loading.value = false;
   }
@@ -124,130 +127,133 @@ const pageList = computed(() => {
 <template>
   <section class="list-page">
     <form class="search" role="search" @submit.prevent="apply()">
-      <label class="visually-hidden" for="q">Szukaj w tytule i opisie</label>
-      <input id="q" v-model="form.q" type="search" placeholder="Szukaj: balkon, garaż, Podgórze…" autocomplete="off" />
-      <button type="submit" class="primary">Szukaj</button>
+      <label class="visually-hidden" for="q">{{ t("Szukaj w tytule i opisie", "Search titles and descriptions") }}</label>
+      <input id="q" v-model="form.q" type="search" :placeholder="t('Szukaj: balkon, garaż, Podgórze…', 'Search listings…')" autocomplete="off" />
+      <button type="submit" class="primary">{{ t("Szukaj", "Search") }}</button>
       <button type="button" class="ghost filter-toggle" :aria-expanded="showFilters" aria-controls="filters" @click="showFilters = !showFilters">
-        Filtry<span v-if="activeCount"> ({{ activeCount }})</span>
+        {{ t("Filtry", "Filters") }}<span v-if="activeCount"> ({{ activeCount }})</span>
       </button>
     </form>
 
     <div class="layout">
-      <form id="filters" class="filters" :class="{ open: showFilters }" aria-label="Filtry" @submit.prevent="apply()">
+      <form id="filters" class="filters" :class="{ open: showFilters }" :aria-label="t('Filtry', 'Filters')" @submit.prevent="apply()">
         <fieldset>
-          <legend>Lokalizacja</legend>
-          <label>Miasto
+          <legend>{{ t("Lokalizacja", "Location") }}</legend>
+          <label>{{ t("Miasto", "City") }}
             <select v-model="form.city" @change="onCityChange">
-              <option value="">Wszystkie</option>
+              <option value="">{{ t("Wszystkie", "All") }}</option>
               <option v-for="c in filters?.cities" :key="c" :value="c">{{ c }}</option>
             </select>
           </label>
-          <label>Dzielnica
+          <label>{{ t("Dzielnica", "District") }}
             <select v-model="form.district">
-              <option value="">Wszystkie</option>
+              <option value="">{{ t("Wszystkie", "All") }}</option>
               <option v-for="d in districts" :key="d.city + d.district" :value="d.district">{{ d.district }}</option>
             </select>
           </label>
         </fieldset>
         <fieldset>
-          <legend>Cena (zł)</legend>
+          <legend>{{ t("Cena (zł)", "Price (PLN)") }}</legend>
           <div class="pair">
-            <input v-model="form.minPrice" type="number" min="0" inputmode="numeric" aria-label="Cena od" placeholder="od" />
-            <input v-model="form.maxPrice" type="number" min="0" inputmode="numeric" aria-label="Cena do" placeholder="do" />
+            <input v-model="form.minPrice" type="number" min="0" inputmode="numeric" :aria-label="t('Cena od', 'Minimum price')" :placeholder="t('od', 'Min')" />
+            <input v-model="form.maxPrice" type="number" min="0" inputmode="numeric" :aria-label="t('Cena do', 'Maximum price')" :placeholder="t('do', 'Max')" />
           </div>
         </fieldset>
         <fieldset>
-          <legend>Powierzchnia (m²)</legend>
+          <legend>{{ t("Powierzchnia (m²)", "Area (m²)") }}</legend>
           <div class="pair">
-            <input v-model="form.minArea" type="number" min="0" step="any" inputmode="decimal" aria-label="Powierzchnia od" placeholder="od" />
-            <input v-model="form.maxArea" type="number" min="0" step="any" inputmode="decimal" aria-label="Powierzchnia do" placeholder="do" />
+            <input v-model="form.minArea" type="number" min="0" step="any" inputmode="decimal" :aria-label="t('Powierzchnia od', 'Minimum area')" :placeholder="t('od', 'Min')" />
+            <input v-model="form.maxArea" type="number" min="0" step="any" inputmode="decimal" :aria-label="t('Powierzchnia do', 'Maximum area')" :placeholder="t('do', 'Max')" />
           </div>
         </fieldset>
         <fieldset>
-          <legend>Liczba pokoi</legend>
+          <legend>{{ t("Liczba pokoi", "Rooms") }}</legend>
           <div class="pair">
-            <input v-model="form.minRooms" type="number" min="1" inputmode="numeric" aria-label="Pokoje od" placeholder="od" />
-            <input v-model="form.maxRooms" type="number" min="1" inputmode="numeric" aria-label="Pokoje do" placeholder="do" />
+            <input v-model="form.minRooms" type="number" min="1" inputmode="numeric" :aria-label="t('Pokoje od', 'Minimum rooms')" :placeholder="t('od', 'Min')" />
+            <input v-model="form.maxRooms" type="number" min="1" inputmode="numeric" :aria-label="t('Pokoje do', 'Maximum rooms')" :placeholder="t('do', 'Max')" />
           </div>
         </fieldset>
         <fieldset>
-          <legend>Rynek</legend>
+          <legend>{{ t("Rynek", "Market") }}</legend>
           <label>
-            <select v-model="form.market" aria-label="Rynek">
-              <option value="">Pierwotny i wtórny</option>
-              <option value="primary">Pierwotny</option>
-              <option value="secondary">Wtórny</option>
+            <select v-model="form.market" :aria-label="t('Rynek', 'Market')">
+              <option value="">{{ t("Pierwotny i wtórny", "New builds and resale") }}</option>
+              <option value="primary">{{ t("Pierwotny", "New builds") }}</option>
+              <option value="secondary">{{ t("Wtórny", "Resale") }}</option>
             </select>
           </label>
         </fieldset>
         <fieldset :disabled="amenityFiltersUnavailable && !amenityFiltersApplied" aria-describedby="amenity-filter-hint">
-          <legend>Udogodnienia</legend>
-          <label class="check"><input v-model="form.balcony" type="checkbox" true-value="true" false-value="" /> Balkon lub taras</label>
-          <label class="check"><input v-model="form.parking" type="checkbox" true-value="true" false-value="" /> Parking lub garaż</label>
-          <label class="check"><input v-model="form.elevator" type="checkbox" true-value="true" false-value="" /> Winda</label>
-          <label>Czynsz do (zł)
-            <input v-model="form.maxFee" type="number" min="0" inputmode="numeric" placeholder="np. 700" />
+          <legend>{{ t("Udogodnienia", "Amenities") }}</legend>
+          <label class="check"><input v-model="form.balcony" type="checkbox" true-value="true" false-value="" /> {{ t("Balkon lub taras", "Balcony or terrace") }}</label>
+          <label class="check"><input v-model="form.parking" type="checkbox" true-value="true" false-value="" /> {{ t("Parking lub garaż", "Parking or garage") }}</label>
+          <label class="check"><input v-model="form.elevator" type="checkbox" true-value="true" false-value="" /> {{ t("Winda", "Elevator") }}</label>
+          <label>{{ t("Czynsz do (zł)", "Maximum monthly fee (PLN)") }}
+            <input v-model="form.maxFee" type="number" min="0" inputmode="numeric" :placeholder="t('np. 700', 'e.g. 700')" />
           </label>
           <p id="amenity-filter-hint" class="hint">
             <template v-if="amenityFiltersUnavailable">
-              Brak odczytanych danych o udogodnieniach i czynszu.
-              <template v-if="amenityFiltersApplied">Usuń wybrane filtry udogodnień, aby zobaczyć pozostałe oferty.</template>
+              {{ t("Brak odczytanych danych o udogodnieniach i czynszu.", "No amenity or monthly fee data is available.") }}
+              <template v-if="amenityFiltersApplied">{{ t("Usuń wybrane filtry udogodnień, aby zobaczyć pozostałe oferty.", "Remove the selected amenity filters to see the other listings.") }}</template>
             </template>
-            <template v-else>Te filtry pomijają oferty bez odczytanej informacji, w tym oferty dodane przez użytkowników.</template>
+            <template v-else>{{ t("Te filtry pomijają oferty bez odczytanej informacji, w tym oferty dodane przez użytkowników.", "These filters exclude listings without extracted data, including listings posted by users.") }}</template>
           </p>
         </fieldset>
         <div class="actions">
-          <button type="submit" class="primary">Zastosuj</button>
-          <button type="button" class="ghost" @click="reset">Wyczyść</button>
+          <button type="submit" class="primary">{{ t("Zastosuj", "Apply") }}</button>
+          <button type="button" class="ghost" @click="reset">{{ t("Wyczyść", "Clear") }}</button>
         </div>
       </form>
 
       <div class="results" :aria-busy="loading">
         <div class="bar">
           <p class="count" role="status">
-            <template v-if="isMap && points">{{ points.length }} {{ points.length === 1 ? "oferta" : "ofert" }} na mapie</template>
-            <template v-else-if="data && !isMap">{{ data.totalItems }} {{ data.totalItems === 1 ? "oferta" : "ofert" }}</template>
-            <template v-else-if="loading">Ładowanie…</template>
+            <template v-if="isMap && points">{{ formatNumber(points.length) }} {{ points.length === 1 ? t("oferta na mapie", "listing on the map") : t("ofert na mapie", "listings on the map") }}</template>
+            <template v-else-if="data && !isMap">{{ formatNumber(data.totalItems) }} {{ data.totalItems === 1 ? t("oferta", "listing") : t("ofert", "listings") }}</template>
+            <template v-else-if="loading">{{ t("Ładowanie…", "Loading…") }}</template>
           </p>
-          <div class="views" role="group" aria-label="Widok wyników">
-            <button type="button" class="ghost" :class="{ current: !isMap }" :aria-pressed="!isMap" @click="setView('list')">Lista</button>
-            <button type="button" class="ghost" :class="{ current: isMap }" :aria-pressed="isMap" @click="setView('map')">Mapa</button>
+          <div class="views" role="group" :aria-label="t('Widok wyników', 'Results view')">
+            <button type="button" class="ghost" :class="{ current: !isMap }" :aria-pressed="!isMap" @click="setView('list')">{{ t("Lista", "List") }}</button>
+            <button type="button" class="ghost" :class="{ current: isMap }" :aria-pressed="isMap" @click="setView('map')">{{ t("Mapa", "Map") }}</button>
           </div>
-          <label v-if="!isMap" class="sort">Sortuj
+          <label v-if="!isMap" class="sort">{{ t("Sortuj", "Sort") }}
             <select v-model="sortValue">
-              <option value="">{{ hasQuery ? "Najtrafniejsze" : "Najnowsze" }}</option>
-              <option v-if="hasQuery" value="newest">Najnowsze</option>
-              <option value="priceAsc">Cena: od najniższej</option>
-              <option value="priceDesc">Cena: od najwyższej</option>
-              <option value="pricePerM2Asc">Cena za m²: od najniższej</option>
-              <option value="areaDesc">Powierzchnia: od największej</option>
+              <option value="">{{ hasQuery ? t("Najtrafniejsze", "Most relevant") : t("Najnowsze", "Newest") }}</option>
+              <option v-if="hasQuery" value="newest">{{ t("Najnowsze", "Newest") }}</option>
+              <option value="priceAsc">{{ t("Cena: od najniższej", "Price: lowest first") }}</option>
+              <option value="priceDesc">{{ t("Cena: od najwyższej", "Price: highest first") }}</option>
+              <option value="pricePerM2Asc">{{ t("Cena za m²: od najniższej", "Price per m²: lowest first") }}</option>
+              <option value="areaDesc">{{ t("Powierzchnia: od największej", "Area: largest first") }}</option>
             </select>
           </label>
         </div>
 
         <p v-if="error" class="state error" role="alert">
-          {{ error }} <button type="button" class="ghost" @click="load">Spróbuj ponownie</button>
+          {{ error instanceof ApiError && error.status < 500 ? error.message : t("Nie udało się pobrać ofert.", "Couldn't load the listings.") }}
+          <button type="button" class="ghost" @click="load">{{ t("Spróbuj ponownie", "Try again") }}</button>
         </p>
         <template v-else-if="isMap && points">
           <p v-if="!points.length" class="state">
-            Brak ofert z lokalizacją dla tych kryteriów. <button type="button" class="ghost" @click="reset">Wyczyść filtry</button>
+            {{ t("Brak ofert z lokalizacją dla tych kryteriów.", "No listings with a map location match these filters.") }}
+            <button type="button" class="ghost" @click="reset">{{ t("Wyczyść filtry", "Clear filters") }}</button>
           </p>
           <ListingsMap v-else :points="points" :class="{ stale: loading }" />
         </template>
         <template v-else-if="data && !isMap">
           <p v-if="!data.items.length" class="state">
-            Brak ofert dla tych kryteriów. <button type="button" class="ghost" @click="reset">Wyczyść filtry</button>
+            {{ t("Brak ofert dla tych kryteriów.", "No listings match these filters.") }}
+            <button type="button" class="ghost" @click="reset">{{ t("Wyczyść filtry", "Clear filters") }}</button>
           </p>
           <div v-else class="grid" :class="{ stale: loading }">
             <ListingCard v-for="l in data.items" :key="l.id" :listing="l" />
           </div>
-          <nav v-if="data.totalPages > 1" class="pager" aria-label="Strony wyników">
-            <button type="button" class="ghost" :disabled="page <= 1" @click="goToPage(page - 1)">Poprzednia</button>
+          <nav v-if="data.totalPages > 1" class="pager" :aria-label="t('Strony wyników', 'Results pages')">
+            <button type="button" class="ghost" :disabled="page <= 1" @click="goToPage(page - 1)">{{ t("Poprzednia", "Previous") }}</button>
             <template v-for="(p, i) in pageList" :key="i">
               <span v-if="p === null" class="gap" aria-hidden="true">…</span>
               <button v-else type="button" :class="['ghost', { current: p === page }]" :aria-current="p === page ? 'page' : undefined" @click="goToPage(p)">{{ p }}</button>
             </template>
-            <button type="button" class="ghost" :disabled="page >= data.totalPages" @click="goToPage(page + 1)">Następna</button>
+            <button type="button" class="ghost" :disabled="page >= data.totalPages" @click="goToPage(page + 1)">{{ t("Następna", "Next") }}</button>
           </nav>
         </template>
         <div v-else-if="loading && !isMap" class="grid skeleton" aria-hidden="true"><div v-for="n in 6" :key="n" class="card ghosted"></div></div>
