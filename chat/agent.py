@@ -62,6 +62,7 @@ class ChatState(MessagesState):
     mode: str
     profile: dict
     favorites: list  # the visitor's saved offers, refreshed at the start of every turn
+    attached: list  # offers the visitor put into this question from the favorites page (set every turn, may be empty)
 
 
 @tool
@@ -122,6 +123,32 @@ def favorites_text(favorites: list | None) -> str:
     return f"\n\nThe visitor's favorites ({len(favorites)}): {shown}{more}. Use them to personalise answers."
 
 
+def attached_text(attached: list | None) -> str:
+    """Offers the visitor attached to the question. They are the subject of the question, so list every fact we have."""
+    if not attached:
+        return ""
+    lines = []
+    for f in attached:
+        facts = [
+            f"{f.get('district') or 'brak dzielnicy'}",
+            f"{f.get('price_pln')} PLN",
+            f"{f.get('area_m2')} m²",
+            f"{f.get('rooms')} pok.",
+        ]
+        if f.get("price_per_m2_pln"):
+            facts.append(f"{f['price_per_m2_pln']} PLN/m²")
+        if f.get("floor") is not None:
+            facts.append(f"piętro {f['floor']}")
+        if f.get("features"):
+            facts.append(json.dumps(f["features"], ensure_ascii=False))
+        lines.append(f"- [#{f['id']}] {f.get('title')} ({', '.join(facts)})")
+    return (
+        '\n\nThe visitor attached these offers to their question. "These offers", "them" and "the attached ones" mean exactly '
+        "these; answer about them first, without searching for other offers unless asked. Use get_listing or get_listing_text "
+        "for details that are not listed here:\n" + "\n".join(lines)
+    )
+
+
 def close_open_calls(messages: list) -> list:
     """Give every tool call that never got an answer a placeholder result.
 
@@ -158,6 +185,7 @@ def build_graph(model, mcp_tools, checkpointer):
             MODES.get(state.get("mode"), MODES["chat"])
             + profile_text(state.get("profile"))
             + favorites_text(state.get("favorites"))
+            + attached_text(state.get("attached"))
         )
         return {
             "messages": [await bound.ainvoke([SystemMessage(system), *close_open_calls(history)])]
@@ -311,12 +339,24 @@ def error_message(error: Exception) -> str:
     return "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
 
 
-async def run_chat(graph, thread_id: str, message: str, mode: str, favorites: list | None = None):
+async def run_chat(
+    graph,
+    thread_id: str,
+    message: str,
+    mode: str,
+    favorites: list | None = None,
+    attached: list | None = None,
+):
     """Yield (event, data) pairs: token, reset, tool, suggestions, citations, error. The graph keeps the conversation per thread."""
     seen = known_offers(favorites)
     shown = OptionsFilter()  # the answer as the user sees it
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
-    inputs = {"messages": [("user", message)], "mode": mode, "favorites": favorites or []}
+    inputs = {
+        "messages": [("user", message)],
+        "mode": mode,
+        "favorites": favorites or [],
+        "attached": attached or [],
+    }
     try:
         async for kind, payload in graph.astream(
             inputs, config, stream_mode=["messages", "updates"]

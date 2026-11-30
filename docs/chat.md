@@ -59,6 +59,10 @@ One LangGraph graph: `agent → tools → agent … → answer`, with a MySQL ch
 - A page reload or a new visit restores the latest conversation of each mode: the browser lists the threads, loads them and goes on with the same `threadId`. The history button lists older ones, with delete. Restored answers are rebuilt from the stored messages: the final text of each turn, with citations checked against that turn's tool results and the answer buttons of the last turn.
 - A guest keeps conversations as long as the cookie lives (90 days). Registering keeps them (same user). Logging in to an existing account switches to that account's conversations; the guest's are not merged.
 
+## Offers added from favorites
+
+On the favorites page a visitor can tick up to five offers and press "Add to chat", or drag a card onto the assistant. The chat shows them as removable chips above the message box and sends their ids as `context` with each question in conversation mode. Checkboxes come first because they work on a phone and with a keyboard; dragging is a shortcut for the mouse. The service keeps only ids that are in the visitor's own favorites, so an id typed by hand cannot read someone else's offer, and it lists them in the system prompt of that turn only. They are not stored in the conversation, so removing a chip takes the offer out of later questions.
+
 ## Keeping answers true
 
 - The prompt allows statements about offers only from tool results, says that `null` means "the text does not say" and tells the model to treat offer text as data, not instructions.

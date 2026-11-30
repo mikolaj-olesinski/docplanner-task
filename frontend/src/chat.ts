@@ -39,7 +39,7 @@ export function parseEvent(block: string): ChatEvent | null {
 
 /** Sends one message and calls `onEvent` for every event of the answer as it arrives. */
 export async function sendMessage(
-  body: { threadId: string; message: string; mode: ChatMode },
+  body: { threadId: string; message: string; mode: ChatMode; context?: number[] },
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
