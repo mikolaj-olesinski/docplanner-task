@@ -24,8 +24,36 @@ test("klik w pinezkę otwiera okno z linkiem do oferty", async ({ page }) => {
   await mockApi(page);
   await page.goto("/?view=map");
   await page.locator(".leaflet-marker-icon").first().click();
-  await page.locator(".leaflet-popup").getByRole("link").click();
+  const popup = page.locator(".leaflet-popup");
+  await expect(popup.getByRole("heading")).toHaveText("Mieszkanie testowe 1");
+  await expect(popup.getByText("501 000 zł", { exact: true })).toBeVisible();
+  await expect(popup.getByText("41 m² · 2 pokoje", { exact: true })).toBeVisible();
+  await popup.getByRole("link", { name: "Zobacz ofertę" }).click();
   await expect(page).toHaveURL(/\/oferty\/\d+$/);
+});
+
+test("nearby pins stay accessible and show their full labels after zooming in", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/listings/map", (route) => route.fulfill({
+    json: [
+      { id: 1, title: "Mieszkanie z ceną", latitude: 50.06, longitude: 19.9, pricePln: 501000, areaM2: 41, rooms: 2 },
+      { id: 2, title: "Mieszkanie bez ceny", latitude: 50.06, longitude: 19.903, pricePln: null, areaM2: null, rooms: null },
+    ],
+  }));
+  await page.goto("/?view=map");
+  await expect(page.locator(".pin-price")).toHaveCount(1);
+  const dot = page.getByRole("button", { name: /Mieszkanie bez ceny/ });
+  await expect(dot).toHaveClass(/pin-dot/);
+  await dot.press("Enter");
+  const popup = page.locator(".leaflet-popup");
+  await expect(popup.getByRole("heading")).toHaveText("Mieszkanie bez ceny");
+  await expect(popup.getByText("Cena na zapytanie")).toBeVisible();
+  await expect(popup.locator(".map-popup-unit")).toHaveCount(0);
+  await expect(popup.locator(".map-popup-facts")).toHaveCount(0);
+  await popup.getByRole("button", { name: "Zamknij okno mapy" }).click();
+
+  await page.getByRole("button", { name: "Powiększ" }).click();
+  await expect(page.locator(".pin-price")).toHaveCount(2);
 });
 
 test("powrót na listę zachowuje filtry", async ({ page }) => {
@@ -70,10 +98,13 @@ test("map pins show the asking price and price per square metre in the selected 
   const pin = page.locator(".pin").filter({ hasText: "501 000" });
   await expect(pin.getByText("501 000 zł", { exact: true })).toBeVisible({ timeout: 2500 });
   await expect(pin.getByText("12 220 zł / m²", { exact: true })).toBeVisible();
+  await pin.click();
+  const popup = page.locator(".leaflet-popup");
+  await expect(popup.getByRole("link", { name: "Zobacz ofertę" })).toBeVisible();
 
   await page.getByRole("button", { name: "English" }).click();
   const englishPin = page.locator(".pin").filter({ hasText: "PLN 501,000" });
   await expect(englishPin.getByText("PLN 12,220 / m²", { exact: true })).toBeVisible();
-  await englishPin.click();
-  await expect(page.locator(".leaflet-popup").getByText("PLN 12,220 / m²", { exact: true })).toBeVisible();
+  await expect(popup.getByText("PLN 12,220 / m²", { exact: true })).toBeVisible();
+  await expect(popup.getByRole("link", { name: "View listing" })).toBeVisible();
 });

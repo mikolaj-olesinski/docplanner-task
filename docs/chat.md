@@ -60,7 +60,7 @@ One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite c
 ## Keeping answers true
 
 - The prompt allows statements about offers only from tool results, says that `null` means "the text does not say" and tells the model to treat offer text as data, not instructions.
-- Offers are cited as `[#id]`. After the answer the service collects every offer that a tool returned during the turn and sends a `citations` event with those offers and the cited ids that no tool returned (`unverified`). The frontend links and shows cards only for verified ids and drops the others.
+- Offers are cited as `[#id]`. After the answer the service collects every offer that a tool returned during the turn and sends a `citations` event with those offers and the cited ids that no tool returned (`unverified`). The frontend links verified IDs directly in the reply and drops unverified citations. Suggested replies appear inside the conversation.
 - An empty search result carries a hint not to invent offers; an API refusal (for example `minPrice` above `maxPrice`) is returned to the model as an error it can correct.
 - Limits: messages up to 1,000 characters, 20 messages per client and minute (`CHAT_RATE_LIMIT`), no tool that changes anything.
 - The model can still misread a question or summarize badly; the check guarantees that a linked offer exists in the results of this turn, not that the sentence around it is right.
