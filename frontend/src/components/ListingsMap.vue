@@ -93,7 +93,12 @@ function draw() {
 }
 
 onMounted(() => {
-  map = L.map(el.value!, { scrollWheelZoom: !props.single, zoomControl: false }).setView([50.0647, 19.945], 12);
+  map = L.map(el.value!, {
+    scrollWheelZoom: !props.single,
+    zoomControl: false,
+    // Leaflet can finish an animated zoom after switching back to the list destroys the map.
+    zoomAnimation: false,
+  }).setView([50.0647, 19.945], 12);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
