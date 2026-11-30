@@ -452,7 +452,12 @@ class HttpTests(unittest.TestCase):
         client, _, model = self.client(favorites=favorites)
         response = client.post(
             "/api/chat",
-            json={"threadId": "thread-0001", "message": "porównaj", "mode": "chat", "context": [9, 123]},
+            json={
+                "threadId": "thread-0001",
+                "message": "porównaj",
+                "mode": "chat",
+                "context": [9, 123],
+            },
         )
         self.assertEqual(response.status_code, 200)
         system = model.calls[0][0].content
@@ -467,7 +472,12 @@ class HttpTests(unittest.TestCase):
         client, _, model = self.client()
         response = client.post(
             "/api/chat",
-            json={"threadId": "thread-0001", "message": "x", "mode": "chat", "context": [1, 2, 3, 4, 5, 6]},
+            json={
+                "threadId": "thread-0001",
+                "message": "x",
+                "mode": "chat",
+                "context": [1, 2, 3, 4, 5, 6],
+            },
         )
         self.assertEqual(response.status_code, 422)
         self.assertEqual(model.calls, [])

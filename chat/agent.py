@@ -143,7 +143,7 @@ def attached_text(attached: list | None) -> str:
             facts.append(json.dumps(f["features"], ensure_ascii=False))
         lines.append(f"- [#{f['id']}] {f.get('title')} ({', '.join(facts)})")
     return (
-        "\n\nThe visitor attached these offers to their question. \"These offers\", \"them\" and \"the attached ones\" mean exactly "
+        '\n\nThe visitor attached these offers to their question. "These offers", "them" and "the attached ones" mean exactly '
         "these; answer about them first, without searching for other offers unless asked. Use get_listing or get_listing_text "
         "for details that are not listed here:\n" + "\n".join(lines)
     )
@@ -340,13 +340,23 @@ def error_message(error: Exception) -> str:
 
 
 async def run_chat(
-    graph, thread_id: str, message: str, mode: str, favorites: list | None = None, attached: list | None = None
+    graph,
+    thread_id: str,
+    message: str,
+    mode: str,
+    favorites: list | None = None,
+    attached: list | None = None,
 ):
     """Yield (event, data) pairs: token, reset, tool, suggestions, citations, error. The graph keeps the conversation per thread."""
     seen = known_offers(favorites)
     shown = OptionsFilter()  # the answer as the user sees it
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
-    inputs = {"messages": [("user", message)], "mode": mode, "favorites": favorites or [], "attached": attached or []}
+    inputs = {
+        "messages": [("user", message)],
+        "mode": mode,
+        "favorites": favorites or [],
+        "attached": attached or [],
+    }
     try:
         async for kind, payload in graph.astream(
             inputs, config, stream_mode=["messages", "updates"]
