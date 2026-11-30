@@ -108,7 +108,8 @@ test("po odświeżeniu czat przywraca ostatnią rozmowę i kontynuuje ją w tym 
 test("historia pozwala otworzyć i usunąć rozmowę", async ({ page }) => {
   await mockApi(page);
   const { messages: _messages, suggestions: _suggestions, ...info } = saved;
-  let threads = [info];
+  const longTitle = `${saved.title} ${"Chcę porównać mieszkania w różnych dzielnicach Krakowa. ".repeat(3)}`;
+  let threads = [{ ...info, title: longTitle }];
   const deleted: string[] = [];
   await page.route("**/api/chat/threads", (route) => route.fulfill({ json: threads }));
   await page.route(`**/api/chat/threads/${saved.threadId}`, (route) => {
@@ -124,7 +125,9 @@ test("historia pozwala otworzyć i usunąć rozmowę", async ({ page }) => {
   await page.getByRole("button", { name: "Asystent AI" }).click();
   await page.getByRole("button", { name: "Historia" }).click();
   await expect(page.getByRole("list", { name: "Poprzednie rozmowy" })).toContainText("Co polecasz?");
-  await page.getByRole("button", { name: "Usuń rozmowę: Co polecasz?" }).click();
+  const remove = page.getByRole("button", { name: "Usuń rozmowę: " + longTitle });
+  await expect(remove).toBeInViewport({ ratio: 1, timeout: 2000 });
+  await remove.click();
   expect(deleted).toEqual([saved.threadId]);
   await expect(page.getByRole("button", { name: "Historia" })).toBeDisabled();
 });
