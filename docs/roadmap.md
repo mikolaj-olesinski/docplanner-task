@@ -39,7 +39,7 @@ Done: the list has a map view with a price pin per offer that matches the filter
 
 ## Accounts and favorites
 
-**Done:** guest sessions, accounts, favorites, recommendations and persistent chat memory (see [API](api.md#accounts-and-favorites) and [AI chat](chat.md#sessions-and-memory)). Open: login rate limit, e-mail verification and password reset, merging a guest's chats on login, saved searches, removing abandoned guests.
+**Done:** guest sessions, accounts, favorites, recommendations and persistent chat memory (see [API](api.md#accounts-and-favorites) and [AI chat](chat.md#sessions-and-memory)). Done since: login and session rate limits, account lock after repeated wrong passwords, removal of abandoned guests, deadlock-safe favorites and login (see [Concurrency](concurrency.md)). Open: e-mail verification and password reset, merging a guest's chats on login, saved searches.
 
 ## 6. AI chat
 

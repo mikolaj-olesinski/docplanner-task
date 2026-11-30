@@ -42,3 +42,10 @@ public sealed record SessionUser(long Id, string? Email)
         return await accounts.FindAsync(SessionCookie.Read(context), context.RequestAborted) ?? throw new SessionRequiredException();
     }
 }
+
+/// <summary>Raised when a login is refused because the account has had too many wrong passwords in a row.</summary>
+public sealed class TooManyAttemptsException(TimeSpan retryAfter) : Exception
+{
+    /// <summary>How long until the next attempt is accepted.</summary>
+    public TimeSpan RetryAfter { get; } = retryAfter;
+}

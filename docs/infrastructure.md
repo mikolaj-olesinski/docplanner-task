@@ -105,6 +105,15 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --use
   < infra/mysql/03-manual-listings.sql
 ```
 
+## Upgrade an existing database for the log-in lock
+
+A new MySQL volume runs `infra/mysql/04-login-throttle.sql` on startup. An existing volume needs it once, before the updated API starts (the API reads `users.failed_logins`):
+
+```sh
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --user=root listings' \
+  < infra/mysql/04-login-throttle.sql
+```
+
 ## AI gateway (LiteLLM)
 
 Start `docker compose --profile ai up --build --detach --wait` to enable AI services. The `litellm` service runs the [LiteLLM proxy](https://docs.litellm.ai/docs/simple_proxy), an OpenAI-compatible endpoint at `http://127.0.0.1:4000` (or `LITELLM_PORT`). Application code calls one model alias, `listings-llm`, defined in `infra/litellm/config.yaml`. The provider and model come from `.env`, so switching between Anthropic, OpenAI, or a local model needs no code change.

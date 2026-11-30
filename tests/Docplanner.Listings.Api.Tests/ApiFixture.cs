@@ -28,19 +28,33 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             await connection.OpenAsync();
             // Use the same schema as Compose and apply the upgrade over existing synthetic offers.
-            await new MySqlCommand(await File.ReadAllTextAsync("schema.sql") + SeedData.Sql + await File.ReadAllTextAsync("manual-listings.sql"), connection).ExecuteNonQueryAsync();
+            await new MySqlCommand(await File.ReadAllTextAsync("schema.sql") + SeedData.Sql + await File.ReadAllTextAsync("manual-listings.sql") + await File.ReadAllTextAsync("login-throttle.sql"), connection).ExecuteNonQueryAsync();
         }
 
+        ConnectionString = _mysql.GetConnectionString();
         Directory.CreateDirectory(Path.Combine(PhotoDirectory, "otodom", "a1"));
         await File.WriteAllBytesAsync(Path.Combine(PhotoDirectory, "otodom", "a1", "0.jpg"), [1, 2, 3, 4]);
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseSetting("ConnectionStrings:Listings", _mysql.GetConnectionString()).UseSetting("Photos:Directory", PhotoDirectory));
+            builder.UseSetting("RateLimits:AuthPerMinute", "100000").UseSetting("RateLimits:SessionPerMinute", "100000").UseSetting("Recommendations:TraitsCacheSeconds", "0").UseSetting("ConnectionStrings:Listings", _mysql.GetConnectionString()).UseSetting("Photos:Directory", PhotoDirectory));
         Client = _factory.CreateClient();
     }
 
     /// <summary>A client that keeps no cookies itself, so a test sees and controls the session cookie.</summary>
     public Browser NewBrowser() => new(_factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+
+    /// <summary>A browser on a second copy of the API (same database) with different configuration, for example a low rate limit.</summary>
+    public Browser NewBrowser(params (string Key, string Value)[] settings) =>
+        new(_factory!.WithWebHostBuilder(builder =>
+        {
+            foreach (var (key, value) in settings)
+            {
+                builder.UseSetting(key, value);
+            }
+        }).CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+
+    /// <summary>Connection string of the test database, for tests that need to look at or change rows directly.</summary>
+    public string ConnectionString { get; private set; } = null!;
 
     public async ValueTask DisposeAsync()
     {
