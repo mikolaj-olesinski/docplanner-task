@@ -1,6 +1,6 @@
 # Docplanner take-home · Real estate listings
 
-A real estate listings prototype for apartments in Kraków. It combines offers from Otodom and OLX in one catalog and lets signed-in users manage their own listings.
+A real estate listings prototype for apartments in Kraków. It combines offers from Otodom and OLX in one catalog and lets signed-in users manage their own listings. The backend is ASP.NET Core, as agreed with the recruiters.
 
 ## Take-home submission
 
