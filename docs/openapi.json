@@ -28,6 +28,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -620,6 +630,16 @@
           "required": true
         },
         "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -669,7 +689,7 @@
           "Session"
         ],
         "summary": "Log in to an account",
-        "description": "Starts a session for the account. Favorites of the guest session in use are added to the account\u0027s.",
+        "description": "Starts a session for the account. Favorites of the guest session in use are added to the account\u0027s. After five wrong passwords in a row the account answers 429 with \u0060Retry-After\u0060 for five minutes; each address may also make only a few calls a minute.",
         "operationId": "Login",
         "requestBody": {
           "content": {
@@ -682,6 +702,16 @@
           "required": true
         },
         "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -724,6 +754,16 @@
         "description": "Deletes the session and the cookie. Call \u0060POST /api/session\u0060 afterwards to get a new guest.",
         "operationId": "Logout",
         "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "204": {
             "description": "No Content"
           }
@@ -885,7 +925,7 @@
           "Account"
         ],
         "summary": "Get offers similar to the favorites",
-        "description": "Scores every other offer against each favorite (district, price per m\u00B2, area, rooms, shared balcony, parking and elevator) and returns the best eight with the reasons. Empty when there are no favorites.",
+        "description": "Scores every other offer against each of the twenty newest favorites (district, price per m\u00B2, area, rooms, shared balcony, parking and elevator) and returns the best eight with the reasons. Empty when there are no favorites.",
         "operationId": "GetRecommendations",
         "responses": {
           "200": {

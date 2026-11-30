@@ -22,11 +22,13 @@ public static class AccountEndpoints
                 return TypedResults.Ok(user.ToMe());
             })
             .WithTags("Session")
+            .RequireRateLimiting(RateLimitPolicies.Session)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("StartSession")
             .WithSummary("Start or resume the browser's session")
             .WithDescription("Returns the user of the session cookie. When the request has no valid cookie, creates an anonymous guest and sets the httpOnly `listings_session` cookie. Call it once when the app starts.");
 
-        var auth = app.MapGroup("/api/auth").WithTags("Session");
+        var auth = app.MapGroup("/api/auth").WithTags("Session").RequireRateLimiting(RateLimitPolicies.Auth).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         auth.MapPost("/register", async Task<Results<Ok<Me>, ProblemHttpResult>> (Credentials credentials, SessionUser user, HttpContext http, IAccountService accounts, CancellationToken cancellationToken) =>
             {
@@ -65,7 +67,7 @@ public static class AccountEndpoints
             })
             .WithName("Login")
             .WithSummary("Log in to an account")
-            .WithDescription("Starts a session for the account. Favorites of the guest session in use are added to the account's.")
+            .WithDescription("Starts a session for the account. Favorites of the guest session in use are added to the account's. After five wrong passwords in a row the account answers 429 with `Retry-After` for five minutes; each address may also make only a few calls a minute.")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
@@ -118,7 +120,7 @@ public static class AccountEndpoints
                 TypedResults.Ok(await favorites.RecommendAsync(user.Id, cancellationToken)))
             .WithName("GetRecommendations")
             .WithSummary("Get offers similar to the favorites")
-            .WithDescription("Scores every other offer against each favorite (district, price per m², area, rooms, shared balcony, parking and elevator) and returns the best eight with the reasons. Empty when there are no favorites.")
+            .WithDescription("Scores every other offer against each of the twenty newest favorites (district, price per m², area, rooms, shared balcony, parking and elevator) and returns the best eight with the reasons. Empty when there are no favorites.")
             .ProducesProblem(StatusCodes.Status401Unauthorized);
     }
 }

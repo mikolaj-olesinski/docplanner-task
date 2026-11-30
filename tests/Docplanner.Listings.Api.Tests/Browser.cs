@@ -16,7 +16,7 @@ public sealed class Browser(HttpClient client)
 
     public Task<HttpResponseMessage> Delete(string url) => Send(HttpMethod.Delete, url);
 
-    public Task<HttpResponseMessage> Post(string url, object? body = null) => Send(HttpMethod.Post, url, body);
+    public Task<HttpResponseMessage> Post(string url, object? body = null, string? forwardedFor = null) => Send(HttpMethod.Post, url, body, forwardedFor);
 
     public async Task<T> Json<T>(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
     {
@@ -24,12 +24,17 @@ public sealed class Browser(HttpClient client)
         return (await response.Content.ReadFromJsonAsync<T>(Api.Json))!;
     }
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null)
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null, string? forwardedFor = null)
     {
         using var request = new HttpRequestMessage(method, url);
         if (Cookie is not null)
         {
             request.Headers.Add("Cookie", Cookie);
+        }
+
+        if (forwardedFor is not null)
+        {
+            request.Headers.Add("X-Forwarded-For", forwardedFor);
         }
 
         if (body is not null)

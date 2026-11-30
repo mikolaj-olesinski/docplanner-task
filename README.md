@@ -44,6 +44,7 @@ Use the default Compose stack for the API, then run `npm ci` and `npm run dev` f
 - [Architecture](docs/architecture.md): components, import flow, read flow, data rules.
 - [Infrastructure](docs/infrastructure.md): queues, workers, database schema, photos, dashboards, LiteLLM, tests.
 - [API](docs/api.md): endpoints, query parameters, contract rules.
+- [Concurrency](docs/concurrency.md): deadlocks, retry, rate limits, what scales.
 - [AI chat](docs/chat.md): advisor and conversation modes, MCP tools, LangGraph agent, how answers are checked.
 - [Frontend](docs/frontend.md): pages, URL state, run and tests.
 - [Data sources](docs/data-sources.md): why Otodom and OLX, conditions of use.

@@ -21,5 +21,6 @@
   <ItemGroup>
     <None Include="../../infra/mysql/01-schema.sql" Link="schema.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../infra/mysql/03-manual-listings.sql" Link="manual-listings.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../infra/mysql/04-login-throttle.sql" Link="login-throttle.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
