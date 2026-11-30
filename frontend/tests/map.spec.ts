@@ -63,3 +63,17 @@ test("leaving the map during zoom does not report a browser error", async ({ pag
   await page.waitForTimeout(300);
   expect(errors).toEqual([]);
 });
+
+test("map pins show the asking price and price per square metre in the selected currency format", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/?view=map");
+  const pin = page.locator(".pin").filter({ hasText: "501 000" });
+  await expect(pin.getByText("501 000 zł", { exact: true })).toBeVisible({ timeout: 2500 });
+  await expect(pin.getByText("12 220 zł / m²", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "English" }).click();
+  const englishPin = page.locator(".pin").filter({ hasText: "PLN 501,000" });
+  await expect(englishPin.getByText("PLN 12,220 / m²", { exact: true })).toBeVisible();
+  await englishPin.click();
+  await expect(page.locator(".leaflet-popup").getByText("PLN 12,220 / m²", { exact: true })).toBeVisible();
+});
