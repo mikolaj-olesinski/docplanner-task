@@ -2,6 +2,8 @@
 
 The prototype imports real Kraków flat offers from Otodom and OLX, stores them in MySQL, and serves them through an ASP.NET Core API to a Vue frontend. Each part has one job and talks to its neighbours over one channel.
 
+The backend is ASP.NET Core, as agreed with the recruiters for this take-home. The frontend is TypeScript, and the import workers and the chat service are Python.
+
 ```mermaid
 flowchart LR
     CLI["scripts/import.sh"] -->|"task"| MQ["RabbitMQ"]
