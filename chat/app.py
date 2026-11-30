@@ -37,6 +37,7 @@ RATE_LIMIT = int(os.environ.get("CHAT_RATE_LIMIT", "20"))  # messages per user p
 # Answers streaming at the same moment in this process. One turn can call the model up to MAX_STEPS times, so
 # without a cap a burst of visitors could queue far more paid calls than the model provider allows.
 MAX_CONCURRENT_TURNS = int(os.environ.get("CHAT_MAX_CONCURRENT_TURNS", "8"))
+MAX_ATTACHED = 5  # offers per question; more would swamp the prompt
 THREAD_ID = {"min_length": 8, "max_length": 64, "pattern": r"^[A-Za-z0-9-]+$"}
 ThreadId = Annotated[str, Path(**THREAD_ID)]
 
@@ -45,6 +46,8 @@ class ChatRequest(BaseModel):
     thread_id: str = Field(alias="threadId", **THREAD_ID)
     message: str = Field(min_length=1, max_length=1000)
     mode: Literal["advisor", "chat"] = "chat"
+    # Offers from the favorites page that the visitor added to this question. Only their own favorites are used.
+    context: list[int] = Field(default_factory=list, max_length=MAX_ATTACHED)
 
 
 @dataclass
@@ -181,6 +184,8 @@ def create_app(service: Service | None = None) -> FastAPI:
         if service.turns.locked():
             raise HTTPException(429, "Asystent jest teraz zajęty. Spróbuj za chwilę.")
         favorites = await service.favorites(user)
+        wanted = set(body.context)
+        attached = [f for f in favorites if f["id"] in wanted]
         await service.forget(
             user.id, await service.store.touch(user.id, body.thread_id, body.mode, body.message)
         )
@@ -196,6 +201,7 @@ def create_app(service: Service | None = None) -> FastAPI:
                         body.message,
                         body.mode,
                         favorites,
+                        attached,
                     ):
                         yield sse(event, data)
                     yield sse("done", {})

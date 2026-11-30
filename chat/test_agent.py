@@ -446,6 +446,32 @@ class HttpTests(unittest.TestCase):
         self.ask(client, "a ja?", thread="thread-0009")
         self.assertIn("no favorites saved", model.calls[1][0].content)
 
+    def test_attached_offers_reach_the_prompt_only_when_they_are_the_users_favorites(self):
+        other = {**FAVORITE, "id": 9, "title": "Druga ulubiona", "mainPhoto": None}
+        favorites = {"tok-anna": [{**FAVORITE, "mainPhoto": None}, other]}
+        client, _, model = self.client(favorites=favorites)
+        response = client.post(
+            "/api/chat",
+            json={"threadId": "thread-0001", "message": "porównaj", "mode": "chat", "context": [9, 123]},
+        )
+        self.assertEqual(response.status_code, 200)
+        system = model.calls[0][0].content
+        self.assertIn("attached these offers", system)
+        self.assertIn("[#9] Druga ulubiona", system.split("attached these offers")[1])
+        self.assertNotIn("[#7]", system.split("attached these offers")[1])  # not attached
+        self.assertNotIn("#123", system)  # not a favorite of this user
+        self.ask(client, "bez kontekstu", thread="thread-0002")
+        self.assertNotIn("attached these offers", model.calls[1][0].content)
+
+    def test_too_many_attached_offers_are_rejected(self):
+        client, _, model = self.client()
+        response = client.post(
+            "/api/chat",
+            json={"threadId": "thread-0001", "message": "x", "mode": "chat", "context": [1, 2, 3, 4, 5, 6]},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(model.calls, [])
+
     def test_the_users_token_reaches_tools_through_the_context_not_through_arguments(self):
         client, _, model = self.client(
             script=[call("whoami", {}), AIMessage(content="Gotowe.")], tools=[whoami]

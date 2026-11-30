@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { epoch, start } from "../account";
+import { attach, attached, chatRequest, clearAttached, detach, DRAG_TYPE, dragging, MAX_ATTACHED } from "../attach";
+import { formatPrice } from "../api";
 import { deleteThread, getThread, listThreads, newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
 import { t } from "../locale";
 import { parseMarkdown } from "../markdown";
@@ -55,6 +57,7 @@ const current = () => sessions[mode.value];
 const modeInfo = () => modes.value.find((m) => m.id === mode.value)!;
 const quickReplies = computed(() => current().messages.length ? current().suggestions : modeInfo().starters);
 
+const over = ref(false); // a dragged card is over the chat
 const history = ref<ThreadInfo[]>([]);
 const showHistory = ref(false);
 let restored = -1; // the epoch whose conversations are on screen
@@ -94,6 +97,24 @@ async function openPanel() {
   open.value = true;
   if (restored !== epoch.value) await restore();
 }
+// "Add to chat" on the favorites page: attached offers are a question about specific flats, so use the conversation mode.
+watch(chatRequest, async () => {
+  mode.value = "chat";
+  showHistory.value = false;
+  await openPanel();
+  scroll();
+});
+
+function drop(event: DragEvent) {
+  over.value = false;
+  dragging.value = false;
+  try {
+    attach(JSON.parse(event.dataTransfer?.getData(DRAG_TYPE) || "[]"));
+  } catch {
+    /* not one of our cards; ignore */
+  }
+}
+const allow = (event: DragEvent) => { if (event.dataTransfer?.types.includes(DRAG_TYPE)) { event.preventDefault(); over.value = true; } };
 watch(epoch, () => {
   if (open.value) restore();
   else restored = -1;
@@ -133,7 +154,8 @@ async function send(text: string) {
   session.messages.push(reply);
   scroll();
   try {
-    await sendMessage({ threadId: session.threadId, message, mode: sent }, (e) => {
+    const context = sent === "chat" ? attached.value.map((a) => a.id) : [];
+    await sendMessage({ threadId: session.threadId, message, mode: sent, context }, (e) => {
       if (e.event === "token") {
         session.status = "";
         reply.text += e.data.text;
@@ -165,14 +187,17 @@ async function send(text: string) {
 }
 
 function reset() {
+  if (mode.value === "chat") clearAttached();
   const session = current();
   Object.assign(session, { threadId: newThreadId(), messages: [], suggestions: [], status: "", busy: false });
 }
 </script>
 
 <template>
-  <button v-if="!open" class="chat-launch primary" type="button" @click="openPanel">{{ t("Asystent AI", "AI assistant") }}</button>
-  <section v-else class="chat" :aria-label='t("Asystent AI", "AI assistant")'>
+  <button v-if="!open" class="chat-launch primary" :class="{ target: dragging, over }" type="button" @click="openPanel" @dragover="allow" @dragleave="over = false" @drop.prevent="drop">
+    {{ dragging ? t("Upuść, aby dodać do czatu", "Drop to add to the chat") : t("Asystent AI", "AI assistant") }}
+  </button>
+  <section v-else class="chat" :class="{ target: dragging, over }" :aria-label='t("Asystent AI", "AI assistant")' @dragover="allow" @dragleave="over = false" @drop.prevent="drop">
     <header>
       <div class="modes" role="radiogroup" :aria-label='t("Tryb asystenta", "Assistant mode")'>
         <button v-for="m in modes" :key="m.id" type="button" role="radio" :aria-checked="mode === m.id" :class="{ on: mode === m.id }" @click="mode = m.id">
@@ -216,6 +241,15 @@ function reset() {
       </div>
     </div>
 
+    <ul v-if="mode === 'chat' && attached.length" class="attached" :aria-label='t("Oferty dodane do rozmowy", "Offers added to the conversation")'>
+      <li v-for="a in attached" :key="a.id">
+        <span class="name" :title="a.title">{{ a.title }}</span>
+        <small>{{ formatPrice(a.pricePln) }}</small>
+        <button type="button" class="ghost small" :aria-label="`${t('Usuń z rozmowy:', 'Remove from the conversation:')} ${a.title}`" @click="detach(a.id)">×</button>
+      </li>
+      <li class="hint">{{ t(`Asystent dostaje te oferty jako kontekst (maks. ${MAX_ATTACHED}).`, `The assistant gets these offers as context (up to ${MAX_ATTACHED}).`) }}</li>
+    </ul>
+    <p v-if="dragging" class="dropzone" aria-hidden="true">{{ t("Upuść ofertę tutaj", "Drop the listing here") }}</p>
     <form @submit.prevent="send(draft)">
       <input v-model="draft" type="text" maxlength="1000" :placeholder='t("Napisz wiadomość…", "Write a message…")' :aria-label='t("Wiadomość", "Message")' :disabled="current().busy" />
       <button class="primary" type="submit" :disabled="current().busy || !draft.trim()">{{ t("Wyślij", "Send") }}</button>
@@ -248,6 +282,14 @@ header .ghost { color: #fff; border-color: #36535b; }
 .history .open { flex: 1; min-width: 0; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history .open:hover { border-color: var(--teal); }
 .history small { color: var(--muted); margin-right: 6px; }
+.chat.target, .chat-launch.target { outline: 3px dashed var(--teal); outline-offset: 3px; }
+.chat.over, .chat-launch.over { outline-color: var(--amber); }
+.dropzone { margin: 0; padding: 10px; text-align: center; font-weight: 600; color: var(--teal-dark); background: #dcebec; border-top: 1px solid var(--line); }
+.attached { list-style: none; margin: 0; padding: 8px 10px 0; display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--line); }
+.attached li { display: flex; align-items: center; gap: 6px; max-width: 100%; background: #dcebec; border: 1px solid var(--teal); border-radius: 99px; padding: 0 4px 0 12px; font-size: 0.85rem; }
+.attached .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.attached .ghost { padding: 0 8px; border: 0; }
+.attached .hint { background: none; border: 0; padding: 0; color: var(--muted); font-size: 0.8rem; flex-basis: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
 form input { flex: 1; min-width: 0; }

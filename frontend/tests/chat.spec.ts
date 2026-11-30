@@ -151,3 +151,46 @@ test("ucięty strumień odpowiedzi pokazuje błąd zamiast połowy odpowiedzi", 
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Połączenie przerwane/)).toBeVisible();
 });
+
+test.describe("ulubione w czacie", () => {
+  test("zaznaczone ulubione trafiają do czatu jako kontekst i można je usunąć", async ({ page }) => {
+    const seen = await mockApi(page);
+    seen.account.favorites = [1, 2, 3];
+    const requests = await mockChat(page, [sse([["token", { text: "Porównane." }], ["citations", { listings: [], unverified: [] }], ["done", {}]])]);
+    await page.goto("/ulubione");
+    await page.getByLabel("Zaznacz do czatu: Mieszkanie testowe 1").check();
+    await page.getByLabel("Zaznacz do czatu: Mieszkanie testowe 2").check();
+    await page.getByRole("button", { name: "Dodaj do czatu" }).click();
+
+    const chips = page.getByRole("list", { name: "Oferty dodane do rozmowy" });
+    await expect(chips.getByRole("listitem").filter({ hasText: "Mieszkanie testowe 1" })).toBeVisible();
+    await expect(chips).toContainText("Mieszkanie testowe 2");
+    await chips.getByRole("button", { name: /Usuń z rozmowy: Mieszkanie testowe 2/ }).click();
+    await expect(chips).not.toContainText("Mieszkanie testowe 2");
+
+    await page.getByLabel("Wiadomość").fill("Który jest tańszy?");
+    await page.getByRole("button", { name: "Wyślij" }).click();
+    await expect(page.locator(".msg.assistant")).toContainText("Porównane.");
+    expect(requests[0]).toMatchObject({ mode: "chat", context: [1] });
+  });
+
+  test("przeciągnięcie karty na czat dodaje ofertę", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "Przeciąganie to skrót dla myszy; na telefonie służą pola wyboru.");
+    const seen = await mockApi(page);
+    seen.account.favorites = [1, 2];
+    await page.goto("/ulubione");
+    await page.getByRole("button", { name: "Asystent AI" }).click();
+    await page.locator(".pickable", { hasText: "Mieszkanie testowe 2" }).locator("a.card").dragTo(page.getByLabel("Wiadomość"));
+    await expect(page.getByRole("list", { name: "Oferty dodane do rozmowy" })).toContainText("Mieszkanie testowe 2");
+  });
+
+  test("czat przyjmuje najwyżej pięć ofert naraz", async ({ page }) => {
+    const seen = await mockApi(page);
+    seen.account.favorites = [1, 2, 3, 4, 5, 6];
+    await page.goto("/ulubione");
+    for (let i = 1; i <= 6; i++) await page.getByLabel(`Zaznacz do czatu: Mieszkanie testowe ${i}`).check();
+    await page.getByRole("button", { name: "Dodaj do czatu" }).click();
+    await expect(page.getByRole("list", { name: "Oferty dodane do rozmowy" }).getByRole("listitem")).toHaveCount(6); // 5 offers + the hint
+    await expect(page.getByRole("alert")).toContainText("maksymalnie 5");
+  });
+});
