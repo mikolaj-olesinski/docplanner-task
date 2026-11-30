@@ -76,7 +76,7 @@ A guest user is created by the first request without a cookie, so crawlers and b
 | MySQL | Stateful, one instance | Replication and backups are not set up. |
 | Import workers | One per source on purpose | Politeness toward the portals, not a technical limit. |
 | Enrichment worker | One | Two would pick the same offers and pay the LLM twice. |
-| Chat service | See [AI chat](chat.md) | |
+| Chat service | Stateless since conversations, checkpoints and rate limit counters are in MySQL | Any number of instances. The cap on streams at once (`CHAT_MAX_CONCURRENT_TURNS`) is per instance. Not yet run with two instances. |
 | Photos | Local Docker volume | One host; object storage plus a CDN is the next step. |
 
 ## Tests

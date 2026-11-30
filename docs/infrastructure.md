@@ -114,6 +114,17 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --use
   < infra/mysql/04-login-throttle.sql
 ```
 
+## Upgrade an existing database for the chat
+
+The chat service now keeps its conversations in a `chat` MySQL database instead of a SQLite file. A new MySQL volume creates the database and the `chat` user on startup (`infra/mysql/05-chat-database.sh`). An existing volume needs it once. Add `CHAT_DB_PASSWORD` to `.env` (see `.env.example`), recreate `mysql` so it sees the variable, and run the script inside it:
+
+```sh
+docker compose up --detach mysql
+docker compose exec -T mysql sh < infra/mysql/05-chat-database.sh
+```
+
+Without this step the `chat` service stops at start with an access error. The old `chat-data` volume is no longer used and can be removed (`docker volume rm`), after which earlier conversations are gone.
+
 ## AI gateway (LiteLLM)
 
 Start `docker compose --profile ai up --build --detach --wait` to enable AI services. The `litellm` service runs the [LiteLLM proxy](https://docs.litellm.ai/docs/simple_proxy), an OpenAI-compatible endpoint at `http://127.0.0.1:4000` (or `LITELLM_PORT`). Application code calls one model alias, `listings-llm`, defined in `infra/litellm/config.yaml`. The provider and model come from `.env`, so switching between Anthropic, OpenAI, or a local model needs no code change.

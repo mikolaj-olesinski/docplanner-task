@@ -5,8 +5,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# /data holds the conversations (SQLite); the chat service mounts a volume there.
-RUN useradd --create-home chat && mkdir /data && chown chat /data
+# The conversations live in MySQL (CHAT_DB_URL), so the container keeps no state.
+RUN useradd --create-home chat
 COPY *.py ./
 USER chat
 

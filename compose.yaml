@@ -10,6 +10,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Copy .env.example to .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copy .env.example to .env}
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Copy .env.example to .env}
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD:?Copy .env.example to .env}
     volumes:
       - mysql-data:/var/lib/mysql
       - ./infra/mysql:/docker-entrypoint-initdb.d:ro
@@ -202,19 +203,20 @@ services:
       MCP_URL: http://listings-mcp:8000/mcp
       # The chat asks the API who the visitor is (the session cookie it forwards) and reads their favorites.
       LISTINGS_API_URL: ${API_UPSTREAM:-http://api:8080}
-      CHAT_DB: /data/chat.sqlite
+      # Conversations, checkpoints and rate limit counters are in MySQL, so several chat instances can share them.
+      CHAT_DB_URL: mysql://chat:${CHAT_DB_PASSWORD:?Copy .env.example to .env}@mysql:3306/chat
       # Answers streaming at once in this process; more visitors are told to wait.
       CHAT_MAX_CONCURRENT_TURNS: ${CHAT_MAX_CONCURRENT_TURNS:-8}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    volumes:
-      - chat-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 3s
       timeout: 5s
       retries: 20
     depends_on:
+      mysql:
+        condition: service_healthy
       listings-mcp:
         condition: service_healthy
       litellm:
@@ -271,5 +273,4 @@ volumes:
   grafana-data:
   prometheus-data:
   photos-data:
-  chat-data:
   litellm-db-data:
