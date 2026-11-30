@@ -301,6 +301,16 @@ def history(messages: list, favorites: list | None = None) -> tuple[list[dict], 
     return shown, suggestions
 
 
+def error_message(error: Exception) -> str:
+    """What the visitor reads when a turn fails."""
+    text = str(error).lower()
+    if type(error).__name__ == "GraphRecursionError":
+        return "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej."
+    if "budget" in text and "exceed" in text:  # LiteLLM: "Budget has been exceeded!"
+        return "Limit kosztów asystenta został wyczerpany. Wyszukiwanie ofert nadal działa."
+    return "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
+
+
 async def run_chat(graph, thread_id: str, message: str, mode: str, favorites: list | None = None):
     """Yield (event, data) pairs: token, reset, tool, suggestions, citations, error. The graph keeps the conversation per thread."""
     seen = known_offers(favorites)
@@ -339,15 +349,7 @@ async def run_chat(graph, thread_id: str, message: str, mode: str, favorites: li
             yield "suggestions", {"options": options}
     except Exception as e:  # the stream must end cleanly whatever the model or a tool did
         LOGGER.exception("chat turn failed")
-        name = type(e).__name__
-        yield (
-            "error",
-            {
-                "message": "Asystent potrzebował za wielu kroków. Spróbuj zadać pytanie prościej."
-                if name == "GraphRecursionError"
-                else "Asystent jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
-            },
-        )
+        yield "error", {"message": error_message(e)}
         return
     cited = list(dict.fromkeys(int(i) for i in CITATION.findall(shown.visible)))
     yield (

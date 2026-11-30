@@ -1,4 +1,6 @@
+import asyncio
 import json
+import time
 import unittest
 
 import agent
@@ -315,6 +317,29 @@ class HttpTests(unittest.TestCase):
         finally:
             app_module.RATE_LIMIT = 20
         self.assertEqual(codes, [200, 200, 429, 200])
+
+    def test_the_rate_limit_table_forgets_users_who_went_away(self):
+        _, service, _ = self.client()
+        for user_id in range(100):
+            service.limit(user_id)
+        service.sweep(now=time.monotonic() + 61)
+        self.assertEqual(len(service.hits), 0)
+        service.limit(7)
+        service.sweep(now=time.monotonic() + 1)
+        self.assertEqual(list(service.hits), [7])  # a user who just wrote stays
+
+    def test_a_busy_assistant_refuses_new_turns_instead_of_queueing_them(self):
+        client, service, _ = self.client()
+        service.turns = asyncio.Semaphore(0)  # every slot is taken
+        self.assertEqual(self.ask(client).status_code, 429)
+        self.assertEqual(client.get("/api/chat/threads").status_code, 200)  # reading still works
+
+    def test_an_exhausted_budget_gets_its_own_message(self):
+        self.assertIn(
+            "Limit kosztów",
+            agent.error_message(RuntimeError("Budget has been exceeded! Max budget: 5.0")),
+        )
+        self.assertIn("chwilowo niedostępny", agent.error_message(RuntimeError("provider down")))
 
     def test_health_needs_no_session(self):
         client, _, _ = self.client(token=None)

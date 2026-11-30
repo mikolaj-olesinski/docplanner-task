@@ -9,6 +9,10 @@ model_list:
       temperature: 0
 
 litellm_settings:
+  # Total spend of the proxy in USD, all callers together (chat and enrichment). Once it is used up, the proxy refuses
+  # model calls ("Budget has been exceeded") until the value is raised. Spend is counted from the model's price in
+  # LiteLLM's price list and stored in litellm-db; a model missing from that list costs 0 and never reaches the limit.
+  max_budget: 5
   # Keep prompts and completions out of the proxy logs; listing text is scraped content.
   turn_off_message_logging: true
   request_timeout: 60

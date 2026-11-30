@@ -123,6 +123,18 @@ Start `docker compose --profile ai up --build --detach --wait` to enable AI serv
 | `LITELLM_MODEL` | Any LiteLLM model string, e.g. `deepseek/deepseek-flash` (default, DeepSeek V4.1 Flash) or `openai/gpt-5-mini` |
 | `LITELLM_PROVIDER_API_KEY` | The provider's API key. Leave empty to run the stack without AI. |
 | `LITELLM_MASTER_KEY` | The bearer token clients send to the proxy |
+| `LITELLM_DB_PASSWORD` | Password of the PostgreSQL database (`litellm-db`) in which the proxy keeps its spend. Letters and digits only. |
+
+### Spending limit
+
+`infra/litellm/config.yaml` sets `max_budget: 5`, a total of **5 USD for everything that goes through the proxy** (chat and enrichment together). When the total is used up the proxy answers every model call with "Budget has been exceeded". The chat then tells the visitor that the limit is reached (search keeps working), and the enrichment run stops without marking the remaining offers as failed, so the next run picks them up after the limit is raised. To allow more, change the number and restart `litellm`.
+
+Notes for the reader:
+
+- LiteLLM enforces the global budget only when it has a database, which is why the `ai` profile now includes a small PostgreSQL service, `litellm-db` (volume `litellm-db-data`). Without it the limit would exist only in memory and be lost on restart.
+- The cost of a call is tokens times the model's price in LiteLLM's price list. `deepseek/deepseek-flash` is in that list. A model that is not in the list costs 0, so a limit would never be reached; add `input_cost_per_token` and `output_cost_per_token` to `litellm_params` when you use such a model.
+- Spend is written to the database in batches, so the stop can come a little after the limit (seconds to a minute of traffic). Treat 5 USD as a ceiling that is approximately, not exactly, enforced.
+- Upgrading an existing stack: `docker compose --profile ai up --detach` creates the new database; the first start of `litellm` takes longer because the proxy applies its migrations.
 
 The proxy starts without a provider key, so the rest of the stack and CI never depend on a paid API. Calls to the model fail until the key is set. Check the proxy, and with a key the model, like this:
 

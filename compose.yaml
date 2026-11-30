@@ -131,6 +131,24 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # Records what the gateway spends. LiteLLM enforces its spending limit (max_budget in infra/litellm/config.yaml)
+  # only when it has a database to keep the total in.
+  litellm-db:
+    profiles: [ai]
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?Copy .env.example to .env}
+    volumes:
+      # PostgreSQL 18 images keep the data in a versioned folder below this path.
+      - litellm-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=litellm --dbname=litellm"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # OpenAI-compatible gateway for AI features. The model alias "listings-llm" is defined
   # in infra/litellm/config.yaml; the provider and key come from .env.
   litellm:
@@ -141,6 +159,7 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Copy .env.example to .env}
       LITELLM_MODEL: ${LITELLM_MODEL:?Copy .env.example to .env}
       LITELLM_PROVIDER_API_KEY: ${LITELLM_PROVIDER_API_KEY:-}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?Copy .env.example to .env}@litellm-db:5432/litellm
     ports:
       - "127.0.0.1:${LITELLM_PORT:-4000}:4000"
     volumes:
@@ -150,7 +169,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
-      start_period: 10s
+      # With a database the proxy applies its migrations before it listens.
+      start_period: 60s
+    depends_on:
+      litellm-db:
+        condition: service_healthy
 
   # MCP server with the listing tools (search, compare, similar offers, statistics). It only reads
   # through the listings API.
@@ -180,6 +203,8 @@ services:
       # The chat asks the API who the visitor is (the session cookie it forwards) and reads their favorites.
       LISTINGS_API_URL: ${API_UPSTREAM:-http://api:8080}
       CHAT_DB: /data/chat.sqlite
+      # Answers streaming at once in this process; more visitors are told to wait.
+      CHAT_MAX_CONCURRENT_TURNS: ${CHAT_MAX_CONCURRENT_TURNS:-8}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -247,3 +272,4 @@ volumes:
   prometheus-data:
   photos-data:
   chat-data:
+  litellm-db-data:
