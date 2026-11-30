@@ -127,7 +127,7 @@ Start `docker compose --profile ai up --build --detach --wait` to enable AI serv
 
 ### Spending limit
 
-`infra/litellm/config.yaml` sets `max_budget: 5`, a total of **5 USD for everything that goes through the proxy** (chat and enrichment together). When the total is used up the proxy answers every model call with "Budget has been exceeded". The chat then tells the visitor that the limit is reached (search keeps working), and the enrichment run stops without marking the remaining offers as failed, so the next run picks them up after the limit is raised. To allow more, change the number and restart `litellm`.
+`infra/litellm/config.yaml` sets `max_budget: 5`, a total of **5 USD for everything that goes through the proxy** (chat and enrichment together) within a `budget_duration` of 365 days (LiteLLM insists on a window and starts counting again when it ends; use `30d` for 5 USD a month). When the total is used up the proxy answers every model call with "Budget has been exceeded". The chat then tells the visitor that the limit is reached (search keeps working), and the enrichment run stops without marking the remaining offers as failed, so the next run picks them up after the limit is raised. To allow more, change the number and restart `litellm`.
 
 Notes for the reader:
 
