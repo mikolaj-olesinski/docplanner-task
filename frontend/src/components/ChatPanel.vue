@@ -186,7 +186,7 @@ function reset() {
 
     <ul v-if="showHistory" class="history" :aria-label='t("Poprzednie rozmowy", "Previous conversations")'>
       <li v-for="thread in history" :key="thread.threadId">
-        <button type="button" class="open" @click="openThread(thread)"><small>{{ modes.find((m) => m.id === thread.mode)?.label }}</small> {{ thread.title }}</button>
+        <button type="button" class="open" :title="thread.title" @click="openThread(thread)"><small>{{ modes.find((m) => m.id === thread.mode)?.label }}</small> {{ thread.title }}</button>
         <button type="button" class="ghost small" :aria-label="`${t('Usuń rozmowę:', 'Delete conversation:')} ${thread.title}`" @click="removeThread(thread)">×</button>
       </li>
     </ul>
@@ -243,9 +243,9 @@ header .ghost { color: #fff; border-color: #36535b; }
 .msg.failed { background: #f6dcd6; color: #7d2a1d; }
 .cite { color: var(--teal-dark); font-weight: 700; text-underline-offset: 3px; white-space: nowrap; }
 .cite:hover { color: var(--ink); }
-.history { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 6px; align-content: start; }
+.history { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .history li { display: flex; gap: 6px; }
-.history .open { flex: 1; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history .open { flex: 1; min-width: 0; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history .open:hover { border-color: var(--teal); }
 .history small { color: var(--muted); margin-right: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
