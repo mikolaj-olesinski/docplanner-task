@@ -1,6 +1,6 @@
 # Listings API
 
-The API reads the offers that the import pipeline stored in MySQL. The contract is the OpenAPI document in [`openapi.json`](openapi.json), also served at `/openapi/v1.json`. A test fails when the running API and that file differ, so a contract change is always a reviewed change.
+The API serves imported and user-published offers from MySQL. The contract is the OpenAPI document in [`openapi.json`](openapi.json), also served at `/openapi/v1.json`. A test fails when the running API and that file differ, so a contract change is always a reviewed change.
 
 ## Run it
 
@@ -27,6 +27,8 @@ ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/me` | The current user (`{ id, email, isGuest }`); `401` without a valid session |
 | `GET /api/me/favorites`, `PUT` / `DELETE /api/me/favorites/{listingId}` | The user's favorite offers (newest first, at most 500); add and remove are idempotent |
+| `GET /api/me/listings`, `POST /api/me/listings` | List the account's own offers or publish a new one |
+| `PUT /api/me/listings/{id}`, `DELETE /api/me/listings/{id}` | Edit or remove one of the account's own offers |
 | `GET /api/me/recommendations` | Up to 8 offers similar to the favorites, each with `score`, `similarTo` and `reasons` |
 
 ### Query parameters of `GET /api/listings`
@@ -62,6 +64,14 @@ Identity is an `httpOnly` cookie, `listings_session`, set by the API. The fronte
 
 The three tables (`users`, `sessions`, `favorites`) are in `infra/mysql/01-schema.sql`. A database created before them needs the `CREATE TABLE` statements at the end of that file run once; the MySQL init script runs only on an empty data directory.
 
+## User-published offers
+
+Publishing and managing offers requires a registered account. The session cookie identifies the owner. The API returns `401` without a valid session, `403` for a guest, and `404` when an offer does not belong to the caller. A successful publish returns `201` with the ID and a `Location` header. Edits and removals return `204`.
+
+Required fields are title, public author name, city, price in PLN and floor area in m². District, description, number of rooms, floor and market are optional. The public list and detail include `authorName`. The account e-mail and owner ID are private. A user-published offer has `source: "manual"` and `sourceUrl: null`. It is searchable alongside imported offers, with the usual placeholders for missing photos or coordinates. The background AI enrichment job processes only imported offers.
+
+See the [database upgrade](infrastructure.md#upgrade-an-existing-database-for-user-published-offers) for an existing MySQL volume.
+
 ## Extracted fields
 
 `GET /api/listings/{id}` adds `descriptionMarkdown` (the same description with headings in bold and enumerations as `-` bullets) and `features` (`balcony`, `parking`, `elevator`, `monthlyFeePln`, `condition`, `highlights`). Both are `null` until the [enrichment worker](infrastructure.md#llm-enrichment) has processed the offer. A fact inside `features` is `null` when the description does not state it.
@@ -70,7 +80,7 @@ The three tables (`users`, `sessions`, `favorites`) are in `infra/mysql/01-schem
 
 - JSON properties are camelCase and enums are camelCase strings. Missing values are `null`, never `0` or an empty string.
 - Prices are PLN numbers, areas are m², times are ISO 8601 in UTC.
-- An offer is identified by its numeric `id`. `sourceUrl` links to the original portal offer; `source` says which portal.
+- An offer is identified by its numeric `id`. `sourceUrl` links to the original portal offer when there is one. `source` identifies the portal or a manual publication.
 - Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`: for a stored file it is a path on this API (`/api/photos/otodom/123/0.jpg`, so prefix the API address), otherwise the portal CDN address, which is also `sourceUrl`. The files come from `Photos:Directory` (environment `Photos__Directory`, default `/data/photos`, the importer's `photos-data` volume); without that directory the API still starts, but stored photos answer 404.
 
 ## Search notes
@@ -79,6 +89,6 @@ Search uses MySQL's ngram full-text index in boolean mode: each word becomes a r
 
 ## Not covered yet
 
-- The API uses the importer's MySQL account. A read-only account for the API is a sensible follow-up.
+- The API uses the importer's MySQL account. Separate accounts with grants for each service's reads and writes would narrow access.
 - The API is not a Compose service yet. The frontend service reaches it on the host through `API_UPSTREAM`.
 - When the API becomes a Compose service, mount `photos-data` read-only at `/data/photos`.

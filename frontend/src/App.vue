@@ -11,7 +11,7 @@ onMounted(start);
 <template>
   <header class="top">
     <RouterLink to="/" class="brand">Mieszkania <span>Kraków</span></RouterLink>
-    <p class="note">Oferty z Otodom i OLX, dane lokalne</p>
+    <p class="note">Oferty użytkowników, Otodom i OLX</p>
     <AccountMenu />
   </header>
   <p v-if="notice" class="notice" role="alert">{{ notice }}</p>

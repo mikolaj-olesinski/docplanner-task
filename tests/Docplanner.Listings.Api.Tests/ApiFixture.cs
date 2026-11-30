@@ -27,8 +27,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await using (var connection = new MySqlConnection(_mysql.GetConnectionString()))
         {
             await connection.OpenAsync();
-            // The schema file is the one used by Compose; load it as-is, then add synthetic offers.
-            await new MySqlCommand(await File.ReadAllTextAsync("schema.sql") + SeedData.Sql, connection).ExecuteNonQueryAsync();
+            // Use the same schema as Compose and apply the upgrade over existing synthetic offers.
+            await new MySqlCommand(await File.ReadAllTextAsync("schema.sql") + SeedData.Sql + await File.ReadAllTextAsync("manual-listings.sql"), connection).ExecuteNonQueryAsync();
         }
 
         Directory.CreateDirectory(Path.Combine(PhotoDirectory, "otodom", "a1"));

@@ -12,7 +12,7 @@ public sealed class Browser(HttpClient client)
 
     public Task<HttpResponseMessage> Get(string url) => Send(HttpMethod.Get, url);
 
-    public Task<HttpResponseMessage> Put(string url) => Send(HttpMethod.Put, url);
+    public Task<HttpResponseMessage> Put(string url, object? body = null) => Send(HttpMethod.Put, url, body);
 
     public Task<HttpResponseMessage> Delete(string url) => Send(HttpMethod.Delete, url);
 

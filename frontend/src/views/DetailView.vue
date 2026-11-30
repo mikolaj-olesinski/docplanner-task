@@ -119,6 +119,7 @@ function onKey(e: KeyboardEvent) {
           </p>
           <h1>{{ listing.title }}</h1>
           <p class="place">{{ place || "Lokalizacja nieznana" }}</p>
+          <p v-if="listing.authorName" class="place">Dodano przez: {{ listing.authorName }}</p>
           <dl class="specs">
             <div><dt>Powierzchnia</dt><dd>{{ formatArea(listing.areaM2) }}</dd></div>
             <div><dt>Pokoje</dt><dd>{{ formatRooms(listing.rooms) }}</dd></div>
@@ -127,7 +128,7 @@ function onKey(e: KeyboardEvent) {
             <div><dt>Opublikowano</dt><dd>{{ formatDate(listing.publishedAt) }}</dd></div>
           </dl>
           <FavoriteButton :id="listing.id" :title="listing.title" label />
-          <a class="primary link-button" :href="listing.sourceUrl" target="_blank" rel="noopener noreferrer">Zobacz ofertę w {{ sourceName }}</a>
+          <a v-if="listing.sourceUrl" class="primary link-button" :href="listing.sourceUrl" target="_blank" rel="noopener noreferrer">Zobacz ofertę w {{ sourceName }}</a>
         </aside>
       </div>
 

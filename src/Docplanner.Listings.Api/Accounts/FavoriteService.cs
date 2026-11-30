@@ -57,7 +57,17 @@ public sealed class FavoriteService(MySqlDataSource dataSource, IListingService 
         var favorites = all.Where(traits => favoriteIds.Contains(traits.Id)).ToList();
         var ranked = Recommender.Rank(favorites, all, RecommendationCount);
         var summaries = (await listings.GetSummariesAsync(ranked.Select(entry => entry.Offer.Id).ToList(), cancellationToken)).ToDictionary(summary => summary.Id);
-        return ranked.Select(entry => new Recommendation(summaries[entry.Offer.Id], entry.Score, entry.SimilarTo, entry.Reasons)).ToList();
+        // A user-published offer may be removed between ranking and fetching the summaries.
+        var recommendations = new List<Recommendation>(ranked.Count);
+        foreach (var entry in ranked)
+        {
+            if (summaries.TryGetValue(entry.Offer.Id, out var summary))
+            {
+                recommendations.Add(new Recommendation(summary, entry.Score, entry.SimilarTo, entry.Reasons));
+            }
+        }
+
+        return recommendations;
     }
 
     private async Task<List<long>> IdsAsync(long userId, CancellationToken cancellationToken)

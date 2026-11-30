@@ -26,6 +26,7 @@ builder.Services.AddSingleton(provider =>
 builder.Services.AddScoped<IListingService, ListingService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<FavoriteService>();
+builder.Services.AddScoped<ManualListingService>();
 
 var app = builder.Build();
 
@@ -38,6 +39,7 @@ app.MapHealthChecks("/health");
 app.MapOpenApi();
 app.MapListings();
 app.MapAccounts();
+app.MapManualListings();
 
 app.Run();
 

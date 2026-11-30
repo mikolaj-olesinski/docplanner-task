@@ -1,12 +1,13 @@
 # Frontend
 
-A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages and no state library.
+A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It uses shared reactive state for accounts and favorites.
 
 ## Pages
 
 | Route | View | Content |
 | --- | --- | --- |
 | `/` | `views/ListView.vue` | Search box, filters (city, district, price, area, rooms, market), sorting, paging, and a card per offer |
+| `/moje-oferty` | `views/OwnListingsView.vue` | Signed-in users publish, edit and remove their offers |
 | `/oferty/:id` | `views/DetailView.vue` | Photo gallery, price, area, rooms, floor, location, the full description, and a link to the original offer |
 
 - The state of the list page lives in the URL query (`q`, `city`, `minPrice`, `sort`, `page`, and so on), the same names as the [API parameters](api.md#query-parameters-of-get-apilistings). A search can be shared or reloaded as is, and the back button restores it.
@@ -15,6 +16,7 @@ A Vue 3, Vue Router, Vite, and TypeScript app in `frontend/`. It has two pages a
 - `src/api.ts` holds the response types and the fetch helpers. It is the only place that knows the API paths.
 - Missing values are shown as a dash. An offer without photos shows a placeholder (`components/PhotoFrame.vue`).
 - `account.ts` holds who the browser is and its favorites (shared state, optimistic hearts). `App.vue` starts the session once (`POST /api/session`); the server sets the cookie. `components/AccountMenu.vue` and `AuthDialog.vue` show the guest or the e-mail, login, registration and logout; `FavoriteButton.vue` is the heart on cards and on the offer page; `views/FavoritesView.vue` (`/ulubione`) lists the favorites and the recommendations with their reasons; `CookieNotice.vue` explains the one session cookie (dismissal is remembered in `localStorage`; the cookie itself is essential, so there is nothing to refuse).
+- **Moje oferty** uses the existing account session. A public author name appears on the cards and details of user-published offers.
 - `components/ChatPanel.vue` is the [AI chat](chat.md) panel, shown on every page. It restores the latest conversation of each mode on open and has a history list. `src/chat.ts` reads the event stream of `POST /api/chat`. Two modes keep separate conversations; only offers confirmed by the service become links.
 - Photo URLs from the API are used as given. Stored photos are paths on the API, so they go through the same `/api` proxy as the data.
 

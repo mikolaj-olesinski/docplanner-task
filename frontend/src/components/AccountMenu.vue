@@ -8,7 +8,8 @@ const dialog = ref(false);
 
 <template>
   <nav class="account" aria-label="Konto">
-    <RouterLink :to="{ name: 'favorites' }" class="fav-link">Ulubione<span v-if="favoriteIds.size" class="count">{{ favoriteIds.size }}</span></RouterLink>
+    <RouterLink :to="{ name: 'own-listings' }" class="nav-link">Moje oferty</RouterLink>
+    <RouterLink :to="{ name: 'favorites' }" class="nav-link">Ulubione<span v-if="favoriteIds.size" class="count">{{ favoriteIds.size }}</span></RouterLink>
     <template v-if="me">
       <span class="who" :title="me.isGuest ? 'Dane są zapisane tylko w tej przeglądarce, dopóki nie założysz konta.' : undefined">{{ me.email ?? "Gość" }}</span>
       <button v-if="me.isGuest" type="button" class="light" @click="dialog = true">Zaloguj się</button>
@@ -20,8 +21,8 @@ const dialog = ref(false);
 
 <style scoped>
 .account { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
-.fav-link { color: #fff; text-decoration: none; font-weight: 600; }
-.fav-link:hover { text-decoration: underline; }
+.nav-link { color: #fff; text-decoration: none; font-weight: 600; }
+.nav-link:hover { text-decoration: underline; }
 .count { margin-left: 6px; padding: 0 8px; border-radius: 99px; background: var(--amber); color: #fff; font-size: 0.8rem; }
 .who { color: #9fb0b4; font-size: 0.9rem; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .light { background: transparent; color: #fff; border-color: #36535b; padding: 6px 12px; }

@@ -241,10 +241,11 @@ def enrichment_row(outcome, model):
 
 
 def pending(cursor, limit=None):
-    """Offers with a description that were never enriched or whose text changed since."""
+    """Imported offers whose description is new, changed, or failed enrichment."""
     cursor.execute(
         "SELECT l.id, l.title, l.description, e.source_hash, e.status FROM listings l "
-        "LEFT JOIN listing_enrichment e ON e.listing_id = l.id WHERE l.description IS NOT NULL ORDER BY l.id"
+        "LEFT JOIN listing_enrichment e ON e.listing_id = l.id "
+        "WHERE l.source <> 'manual' AND l.description IS NOT NULL ORDER BY l.id"
     )
     rows = [
         (listing_id, title, description)

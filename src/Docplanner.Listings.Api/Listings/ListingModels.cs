@@ -76,6 +76,7 @@ public sealed record Photo(string Url, string SourceUrl);
 /// <param name="Market">Primary or secondary market, when known.</param>
 /// <param name="PublishedAt">Publication time at the portal (UTC), when known.</param>
 /// <param name="MainPhoto">Main photo, or null when the offer has no photos.</param>
+/// <param name="AuthorName">Public name of the user who published the offer, or null for imported offers.</param>
 public sealed record ListingSummary(
     long Id,
     string Title,
@@ -88,7 +89,8 @@ public sealed record ListingSummary(
     int? Floor,
     Market? Market,
     DateTimeOffset? PublishedAt,
-    Photo? MainPhoto);
+    Photo? MainPhoto,
+    string? AuthorName);
 
 /// <summary>An offer's place on the map.</summary>
 /// <param name="Id">Offer identifier, used by <c>/api/listings/{id}</c>.</param>
@@ -148,8 +150,8 @@ public sealed record ListingFeatures(
 /// <param name="Floor">Floor, 0 is the ground floor, when known.</param>
 /// <param name="Market">Primary or secondary market, when known.</param>
 /// <param name="AdvertiserType">Private person or business, when known.</param>
-/// <param name="Source">Portal the offer came from, e.g. <c>otodom</c> or <c>olx</c>.</param>
-/// <param name="SourceUrl">Address of the offer at the portal.</param>
+/// <param name="Source">Source of the offer, e.g. <c>otodom</c>, <c>olx</c>, or <c>manual</c>.</param>
+/// <param name="SourceUrl">Address at the portal, or null for an offer published here.</param>
 /// <param name="PublishedAt">Publication time at the portal (UTC), when known.</param>
 /// <param name="FirstSeenAt">When the offer was first imported (UTC).</param>
 /// <param name="UpdatedAt">When the offer was last updated by an import (UTC).</param>
@@ -157,6 +159,7 @@ public sealed record ListingFeatures(
 /// <param name="Photos">All photos in display order; the first one is the main photo.</param>
 /// <param name="DescriptionMarkdown">The description with Markdown formatting and the same words, or null when it has not been processed or the model changed the wording.</param>
 /// <param name="Features">Facts extracted from the description, or null when the offer has not been processed.</param>
+/// <param name="AuthorName">Public name of the user who published the offer, or null for imported offers.</param>
 public sealed record ListingDetail(
     long Id,
     string Title,
@@ -173,14 +176,15 @@ public sealed record ListingDetail(
     Market? Market,
     AdvertiserType? AdvertiserType,
     string Source,
-    string SourceUrl,
+    string? SourceUrl,
     DateTimeOffset? PublishedAt,
     DateTimeOffset FirstSeenAt,
     DateTimeOffset UpdatedAt,
     Photo? MainPhoto,
     IReadOnlyList<Photo> Photos,
     string? DescriptionMarkdown,
-    ListingFeatures? Features);
+    ListingFeatures? Features,
+    string? AuthorName);
 
 /// <summary>Values the filter form can offer.</summary>
 /// <param name="Cities">Cities that have offers, alphabetically.</param>
