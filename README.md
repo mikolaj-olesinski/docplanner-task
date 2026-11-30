@@ -8,11 +8,12 @@ A real estate listings prototype for apartments in Kraków. It combines offers f
 
 ### Videos
 
-Three silent Full HD recordings with English captions from the local demo catalog.
+Four silent Full HD recordings with English captions from the local demo catalog.
 
 1. [Find and save a listing (0:27)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/01-find-and-save.mp4) walks through filters, the photo gallery, and Favorites.
 2. [Compare prices on the map (0:26)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/02-compare-on-the-map.mp4) shows total prices, prices per square metre, and how to open a listing from a pin.
 3. [Use the AI assistant (1:09)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/03-ai-assistant.mp4) shows guided questions in Advisor, a comparison in Chat, and reopening a conversation from History.
+4. [Ask the assistant about your favorites (0:44)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/04-favorites-to-chat.mp4) shows ticking saved listings and dragging one onto the chat, so the assistant answers about exactly those flats.
 
 ### Run the demo
 
