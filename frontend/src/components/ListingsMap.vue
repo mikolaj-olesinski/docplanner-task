@@ -3,8 +3,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { formatArea, formatPrice, formatRooms, type MapPoint } from "../api";
-import { formatNumber, locale, t } from "../locale";
+import { formatArea, formatPerM2, formatPrice, formatRooms, type MapPoint } from "../api";
+import { locale, t } from "../locale";
 
 // With `single` the map shows one place (the offer page): no popup and no scroll zoom.
 const props = defineProps<{ points: MapPoint[]; single?: boolean }>();
@@ -15,19 +15,34 @@ let layer: L.LayerGroup | undefined;
 let zoom: L.Control.Zoom | undefined;
 const markers = new Map<MapPoint, L.Marker>();
 
-// "620 tys." on the pin; the exact price is in the popup.
-function shortPrice(price: number | null) {
-  if (price == null) return "?";
-  if (price >= 1_000_000) {
-    const millions = formatNumber(price / 1_000_000, { maximumFractionDigits: 2 });
-    return t(`${millions} mln`, `${millions}M`);
-  }
-  const thousands = formatNumber(Math.round(price / 1000));
-  return t(`${thousands} tys.`, `${thousands}k`);
+function unitPrice(point: MapPoint) {
+  const { pricePln, areaM2 } = point;
+  return pricePln !== null && pricePln > 0 && areaM2 !== null && areaM2 > 0
+    ? formatPerM2(pricePln / areaM2)
+    : null;
 }
 
-const priceIcon = (point: MapPoint) =>
-  L.divIcon({ className: "pin", html: shortPrice(point.pricePln), iconSize: [76, 26], iconAnchor: [38, 26] });
+function priceIcon(point: MapPoint) {
+  const label = document.createElement("div");
+  const price = document.createElement("strong");
+  price.textContent = formatPrice(point.pricePln);
+  label.append(price);
+
+  const perM2 = unitPrice(point);
+  if (perM2) {
+    const unit = document.createElement("span");
+    unit.className = "pin-unit";
+    unit.textContent = perM2;
+    label.append(unit);
+  }
+
+  return L.divIcon({
+    className: "pin pin-price",
+    html: label,
+    iconSize: [110, 40],
+    iconAnchor: [55, 44],
+  });
+}
 
 function popup(point: MapPoint) {
   // Built from DOM nodes, so an offer title is never read as HTML.
@@ -44,7 +59,16 @@ function popup(point: MapPoint) {
   price.textContent = formatPrice(point.pricePln);
   const facts = document.createElement("div");
   facts.textContent = [formatArea(point.areaM2), formatRooms(point.rooms)].join(" · ");
-  root.append(price, document.createElement("br"), link, facts);
+  const total = document.createElement("div");
+  total.append(price);
+  const perM2 = unitPrice(point);
+  if (perM2) {
+    const unit = document.createElement("div");
+    unit.className = "map-popup-unit";
+    unit.textContent = perM2;
+    total.append(unit);
+  }
+  root.append(total, link, facts);
   return root;
 }
 
@@ -81,7 +105,7 @@ function draw() {
     bounds.extend(at);
     const marker = props.single
       ? L.marker(at, { icon: L.divIcon({ className: "pin pin-single", iconSize: [22, 22] }), keyboard: false })
-      : L.marker(at, { icon: priceIcon(point), title: point.title })
+      : L.marker(at, { icon: priceIcon(point), title: point.title, riseOnHover: true })
           .bindPopup(() => popup(point))
           .on("popupopen", (event: L.PopupEvent) => localizePopup(event.popup));
     if (!props.single) markers.set(point, marker);
@@ -89,7 +113,7 @@ function draw() {
   }
   if (!bounds.isValid()) return;
   if (props.single) map.setView(bounds.getCenter(), 15);
-  else map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+  else map.fitBounds(bounds, { padding: [62, 54], maxZoom: 15 });
 }
 
 onMounted(() => {
