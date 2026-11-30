@@ -10,14 +10,14 @@ test("serce zapisuje i usuwa ulubione, a licznik w nagłówku to pokazuje", asyn
 
   await expect(page.getByRole("button", { name: "Usuń z ulubionych: Mieszkanie testowe 1" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("link", { name: /^Ulubione/ })).toContainText("1");
-  expect(seen.account.calls).toEqual(["PUT favorite 1"]);
+  await expect.poll(() => seen.account.calls).toEqual(["PUT favorite 1"]);
   expect(page.url()).toMatch(/\/$/); // the click on the heart did not open the offer
 
   await page.reload(); // the heart comes back from the server, not from memory
   await expect(page.getByRole("button", { name: "Usuń z ulubionych: Mieszkanie testowe 1" })).toBeVisible();
   await page.getByRole("button", { name: "Usuń z ulubionych: Mieszkanie testowe 1" }).click();
   await expect(page.getByRole("link", { name: /^Ulubione/ })).not.toContainText("1");
-  expect(seen.account.favorites).toEqual([]);
+  await expect.poll(() => seen.account.favorites).toEqual([]);
 });
 
 test("strona ulubionych pokazuje zapisane oferty i polecane z powodami, a usunięcie serca chowa kartę", async ({ page }) => {
@@ -68,7 +68,7 @@ test("serce na stronie oferty", async ({ page }) => {
   await page.goto("/oferty/3");
   await page.getByRole("button", { name: "Dodaj do ulubionych: Mieszkanie testowe 3" }).click();
   await expect(page.getByRole("button", { name: "Usuń z ulubionych: Mieszkanie testowe 3" })).toContainText("W ulubionych");
-  expect(seen.account.favorites).toEqual([3]);
+  await expect.poll(() => seen.account.favorites).toEqual([3]);
 });
 
 test("gość zakłada konto, a błędy rejestracji i logowania są po polsku", async ({ page }) => {
