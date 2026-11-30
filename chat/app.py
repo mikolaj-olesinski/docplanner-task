@@ -4,6 +4,7 @@ POST /api/chat answers with a Server-Sent Events stream. Every endpoint needs a 
 against the listings API, conversations are stored per user, and the rate limit counts per user.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -31,6 +32,9 @@ LOGGER = logging.getLogger(__name__)
 MCP_URL = os.environ.get("MCP_URL", "http://listings-mcp:8000/mcp")
 DB_PATH = os.environ.get("CHAT_DB", "/data/chat.sqlite")
 RATE_LIMIT = int(os.environ.get("CHAT_RATE_LIMIT", "20"))  # messages per user per minute
+# Answers streaming at the same moment in this process. One turn can call the model up to MAX_STEPS times, so
+# without a cap a burst of visitors could queue far more paid calls than the model provider allows.
+MAX_CONCURRENT_TURNS = int(os.environ.get("CHAT_MAX_CONCURRENT_TURNS", "8"))
 THREAD_ID = {"min_length": 8, "max_length": 64, "pattern": r"^[A-Za-z0-9-]+$"}
 ThreadId = Annotated[str, Path(**THREAD_ID)]
 
@@ -58,6 +62,8 @@ class Service:
         self.store = store
         self.api = api or ListingsApi()
         self.hits: dict[int, deque[float]] = defaultdict(deque)
+        self.calls = 0
+        self.turns = asyncio.Semaphore(MAX_CONCURRENT_TURNS)
 
     async def get_graph(self):
         if self.graph is None:
@@ -75,8 +81,17 @@ class Service:
             self.graph = build_graph(self.model or make_model(), self.mcp_tools, self.saver)
         return self.graph
 
+    def sweep(self, now: float) -> None:
+        """Forget users who have not written for a minute, so the table does not grow with every guest ever seen."""
+        for user_id in [u for u, hits in self.hits.items() if not hits or now - hits[-1] > 60]:
+            del self.hits[user_id]
+
     def limit(self, user_id: int) -> None:
-        now, hits = time.monotonic(), self.hits[user_id]
+        now = time.monotonic()
+        self.calls += 1
+        if self.calls % 500 == 0:
+            self.sweep(now)
+        hits = self.hits[user_id]
         while hits and now - hits[0] > 60:
             hits.popleft()
         if len(hits) >= RATE_LIMIT:
@@ -146,6 +161,8 @@ def create_app(service: Service | None = None) -> FastAPI:
         except Exception:
             LOGGER.exception("chat tools are not available")
             raise HTTPException(503, "Asystent jest chwilowo niedostępny.") from None
+        if service.turns.locked():
+            raise HTTPException(429, "Asystent jest teraz zajęty. Spróbuj za chwilę.")
         favorites = await service.favorites(user)
         await service.forget(
             user.id, service.store.touch(user.id, body.thread_id, body.mode, body.message)
@@ -155,11 +172,16 @@ def create_app(service: Service | None = None) -> FastAPI:
             # The MCP client reads this while it calls tools during the turn (see identity.py).
             reset = session_token.set(user.token)
             try:
-                async for event, data in run_chat(
-                    graph, thread_key(user.id, body.thread_id), body.message, body.mode, favorites
-                ):
-                    yield sse(event, data)
-                yield sse("done", {})
+                async with service.turns:
+                    async for event, data in run_chat(
+                        graph,
+                        thread_key(user.id, body.thread_id),
+                        body.message,
+                        body.mode,
+                        favorites,
+                    ):
+                        yield sse(event, data)
+                    yield sse("done", {})
             finally:
                 session_token.reset(reset)
 

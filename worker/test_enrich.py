@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from enrich import (
@@ -5,6 +6,7 @@ from enrich import (
     Extraction,
     enrichment_row,
     extract,
+    is_budget_error,
     numbered,
     render_markdown,
     source_hash,
@@ -97,6 +99,23 @@ class ExtractTests(unittest.TestCase):
         outcome = extract(FakeChain(error=TimeoutError("slow")), 7, "Flat", ORIGINAL)
         row = enrichment_row(outcome, "m")
         self.assertEqual((row[0], row[2], row[11]), (7, "failed", "TimeoutError: slow"))
+
+    def test_an_exhausted_budget_is_not_a_failed_offer_and_stops_the_run(self):
+        error = RuntimeError("Budget has been exceeded! Current cost: 5.01, Max budget: 5.0")
+        stop = threading.Event()
+        first = extract(FakeChain(error=error), 1, "Flat", ORIGINAL, stop)
+        chain = FakeChain(self.good())
+        second = extract(chain, 2, "Flat", ORIGINAL, stop)
+
+        self.assertTrue(first.budget_exhausted and second.budget_exhausted)
+        self.assertTrue(stop.is_set())
+        self.assertIsNone(first.error)
+        self.assertIsNone(chain.seen)  # the second offer never reached the model
+
+    def test_only_budget_messages_count_as_budget_errors(self):
+        self.assertTrue(is_budget_error(RuntimeError("Budget has been exceeded! Max budget: 5.0")))
+        self.assertFalse(is_budget_error(TimeoutError("slow")))
+        self.assertFalse(is_budget_error(ValueError("bad schema")))
 
     def test_unparsable_output_is_a_failure(self):
         self.assertIsNone(extract(FakeChain(parsed=None), 1, "Flat", ORIGINAL).extraction)
