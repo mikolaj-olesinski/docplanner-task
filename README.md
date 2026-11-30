@@ -6,7 +6,7 @@ A real estate listings prototype for apartments in Kraków. It combines offers f
 
 **[Product reasoning (one-page PDF)](docs/product-reasoning.pdf)** explains the data choices, AI, success metric, and priorities. The user journeys below work without a model provider.
 
-**[Project presentation (10 slides, PDF)](docs/presentation/docplanner-presentation.pdf)** walks through the goal, infrastructure, frontend, backend, import queue, AI and scenarios. The [editable PPTX](docs/presentation/docplanner-presentation.pptx) and the Excalidraw sources of the diagrams (`docs/presentation/diagrams/`) are in the same folder. It uses only mocked screenshots and synthetic examples.
+**[Project presentation (11 slides, PDF)](docs/presentation/docplanner-presentation.pdf)** walks through the goal, infrastructure, frontend, backend, import queue, AI, scenarios and the CI/CD pipeline. The [editable PPTX](docs/presentation/docplanner-presentation.pptx) and the Excalidraw sources of the diagrams (`docs/presentation/diagrams/`) are in the same folder. It uses only mocked screenshots and synthetic examples.
 
 ### Videos
 
