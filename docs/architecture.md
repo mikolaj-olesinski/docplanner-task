@@ -51,18 +51,18 @@ Details of queues, retries, and the table design are in the [infrastructure guid
 
 ## Read flow
 
-The browser calls the frontend at `/`. nginx serves the built Vue app and forwards `/api` to the API. The API runs parameterized SQL against MySQL and maps rows to the contract in [`openapi.json`](openapi.json). Photo URLs in responses point back at the API (`/api/photos/<source>/<id>/<n>.jpg`), which streams the file from the volume. If a file is missing, the response carries the portal CDN address instead.
+The browser calls the frontend at `/`. nginx serves the built Vue app and forwards `/api` to the API. The API runs parameterized SQL against MySQL and maps rows to the contract in [`openapi.json`](openapi.json). Photo URLs in responses point back at the API (`/api/photos/<stored-relative-path>`), which streams the file from the volume. If the importer could not store a photo, its row has no local path and the response carries the portal CDN address.
 
 ## Data rules
 
 - A missing value is `NULL` end to end. The API returns `null`, the UI shows a dash, and filters exclude offers whose value is unknown.
-- Contact details and seller names are never stored.
+- The adapters skip dedicated seller and contact fields. The preserved description can contain contact details that the advertiser typed into it.
 - `source_fields` keeps selected raw fields as JSON, so a parser change can re-read old offers without fetching them again.
 - The data and photos stay in local volumes and never enter Git. Tests use synthetic fixtures.
 
 ## Current limits
 
-- The API is not a Compose service yet. The frontend container reaches it on the host (`API_UPSTREAM`).
+- Compose starts the API on the MySQL network and mounts the photo volume read-only.
 - The API uses the importer's MySQL account.
 - Imports run on demand from the CLI. There is no scheduler.
-- Only the enrichment worker uses the LiteLLM gateway. The AI chat and the query-to-filters feature are still planned.
+- The AI profile runs the enrichment worker and chat through LiteLLM. The monitoring profile adds Prometheus and Grafana.

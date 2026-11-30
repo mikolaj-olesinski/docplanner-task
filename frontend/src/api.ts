@@ -70,6 +70,7 @@ export interface Filters {
   pricePln: Range;
   areaM2: Range;
   rooms: Range;
+  hasAmenityFilters: boolean;
 }
 
 export class ApiError extends Error {
@@ -141,7 +142,7 @@ export interface Recommendation {
 
 export const startSession = () => request<Me>("POST", "/session");
 export const getFavorites = () => get<ListingSummary[]>("/me/favorites");
-export const getRecommendations = () => get<Recommendation[]>("/me/recommendations");
+export const getRecommendations = (signal?: AbortSignal) => get<Recommendation[]>("/me/recommendations", undefined, signal);
 export const addFavorite = (id: number) => request<void>("PUT", `/me/favorites/${id}`);
 export const removeFavorite = (id: number) => request<void>("DELETE", `/me/favorites/${id}`);
 export const register = (email: string, password: string) => request<Me>("POST", "/auth/register", { body: { email, password } });

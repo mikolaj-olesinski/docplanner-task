@@ -192,12 +192,23 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                 FROM listings
                 """,
                 cancellationToken: cancellationToken));
+        var hasAmenityFilters = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM listing_enrichment
+                    WHERE status = 'succeeded'
+                      AND (balcony = TRUE OR parking = TRUE OR elevator = TRUE OR monthly_fee_pln IS NOT NULL)
+                )
+                """,
+                cancellationToken: cancellationToken));
         return new ListingFilters(
             cities,
             districts,
             new Range<decimal>(ranges.MinPrice, ranges.MaxPrice),
             new Range<decimal>(ranges.MinArea, ranges.MaxArea),
-            new Range<int>(ranges.MinRooms, ranges.MaxRooms));
+            new Range<int>(ranges.MinRooms, ranges.MaxRooms),
+            hasAmenityFilters);
     }
 
     private static void AddFilter(StringBuilder where, DynamicParameters parameters, string condition, string name, object? value)

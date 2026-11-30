@@ -192,12 +192,14 @@ public sealed record ListingDetail(
 /// <param name="PricePln">Lowest and highest known price.</param>
 /// <param name="AreaM2">Smallest and largest known area.</param>
 /// <param name="Rooms">Fewest and most known rooms.</param>
+/// <param name="HasAmenityFilters">Whether any processed offer has an extracted balcony, parking, elevator or monthly fee that buyers can filter for.</param>
 public sealed record ListingFilters(
     IReadOnlyList<string> Cities,
     IReadOnlyList<DistrictOption> Districts,
     Range<decimal> PricePln,
     Range<decimal> AreaM2,
-    Range<int> Rooms);
+    Range<int> Rooms,
+    bool HasAmenityFilters);
 
 /// <summary>A district and the city it belongs to.</summary>
 /// <param name="City">City name.</param>

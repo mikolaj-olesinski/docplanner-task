@@ -1,43 +1,40 @@
 # Docplanner take-home · Real estate listings
 
-A starter repository for the real estate listings exercise. The prototype will import roughly 100 real marketplace offers, normalize and store them in MySQL, and make them searchable through a web UI.
+A real estate listings prototype for apartments in Kraków. It combines offers from Otodom and OLX in one catalog and lets signed-in users manage their own listings.
 
-The import pipeline is in place: two Celery workers fetch about 50 Kraków flats each from Otodom and OLX through RabbitMQ, normalize them, and store them in MySQL, with Grafana dashboards for imports, data quality, and queues. The ASP.NET Core API serves the offers (search, filters, sorting, paging, details) and a liveness endpoint; see the [API guide](docs/api.md). The repository also includes project skills for Codex and Claude Code and a GitHub Actions workflow.
+## Take-home submission
 
-## Run locally
+**[Product reasoning (one-page PDF)](docs/product-reasoning.pdf)** explains the data choices, AI, success metric, and priorities. The two user journeys below work without a model provider.
 
-Install the .NET SDK selected by `global.json`. From the repository root, start the API.
+### Run the demo
 
-```sh
-dotnet run --project src/Docplanner.Listings.Api -- --urls http://localhost:5080
-```
-
-Open [the health endpoint](http://localhost:5080/health) or run `curl --fail http://localhost:5080/health`.
-
-## Frontend
-
-The listings UI (Vue 3, Vite, TypeScript) is in `frontend/`: search, filters, sorting and paging on the list page, a map of the matching offers, and a photo gallery with a location map on the offer page. The list state lives in the URL, so every search can be shared. Offers without photos show a placeholder. Signed-in users can publish and manage their own offers under **Moje oferty**. Existing databases need the [manual listings schema upgrade](docs/infrastructure.md#upgrade-an-existing-database-for-user-published-offers).
+Install Docker with the Compose plugin and run these commands from the repository root.
 
 ```sh
-cd frontend
-npm ci
-npm run dev       # http://localhost:5173, proxies /api to http://localhost:5080 (override with API_URL)
-npm test          # Playwright with a mocked API; needs `npx playwright install chromium` once
-```
-
-Compose also serves it: `docker compose up --build --detach --wait frontend` opens it at http://localhost:8080. nginx forwards `/api` to `API_UPSTREAM`, which defaults to an API running on the host at port 5080, because the API is not a Compose service yet. Screenshots in [docs/screenshots](docs/screenshots) come from the same mocked data (`npm run screenshots`).
-
-## Import infrastructure
-
-The local Compose stack runs one Celery worker per source with RabbitMQ, MySQL, Prometheus, Grafana, and a LiteLLM proxy for AI features.
-
-```sh
-cp .env.example .env
+cp -n .env.example .env
 docker compose up --build --detach --wait
-scripts/import.sh   # import both sources by hand, about 2 minutes
+scripts/import.sh all --offline
 ```
 
-See [the infrastructure guide](docs/infrastructure.md) for the architecture, data model, tests, and dashboards, and [data sources](docs/data-sources.md) for why Otodom and OLX were chosen and how their data is used.
+Open [the app](http://localhost:8080) after the import finishes. The script prints two run IDs while the workers process the jobs. Check progress with `docker compose logs worker-otodom worker-olx`. The offline import loads four synthetic offers. The external links are fixture values, and the offline import skips photo downloads. The frontend check reaches the real API and database. After importing, [the listings endpoint](http://localhost:8080/api/listings?pageSize=1) should return a positive `totalItems`.
+
+**Real-data demo snapshot, 30 November 2026.** The local sample contained 100 imported offers, 50 from each portal. Of those, 56 matched Kraków and 40–80 m². The live import command is `scripts/import.sh`. Results depend on the portal response and the available offers. See [data sources and conditions of use](docs/data-sources.md).
+
+### Two user journeys
+
+1. **Find an apartment.** Select Kraków under **Miasto** and enter 40 and 80 under **Powierzchnia (m²)**. Apply the filters with **Zastosuj**. Open a result to check its price, area, description, and gallery, then return to the filtered list.
+2. **Shortlist and revisit.** Open an imported offer and select **Zapisz w ulubionych**. Open **Ulubione**, reload, and reopen the offer. Use **Zobacz ofertę w Otodom** or **Zobacz ofertę w OLX** to see where the buyer would continue. For the offline fixture, verify the source link on the detail page.
+
+### Optional services
+
+- Run `docker compose --profile monitoring up --build --detach --wait` for [Grafana and Prometheus](docs/infrastructure.md#dashboards).
+- Configure the provider in `.env` and run `docker compose --profile ai up --build --detach --wait` for [enrichment and AI chat](docs/chat.md). Ordinary search, favorites, and publishing work with the default services.
+
+If reusing a previous installation, [apply the MySQL migration](docs/infrastructure.md#upgrade-an-existing-database-for-user-published-offers) if needed and remove the old `API_UPSTREAM=http://host.docker.internal:5080` override to use the Compose API.
+
+### Frontend development
+
+Use the default Compose stack for the API, then run `npm ci` and `npm run dev` from `frontend/` to develop at [port 5173](http://localhost:5173). The [frontend guide](docs/frontend.md) covers tests and screenshots. The [infrastructure guide](docs/infrastructure.md) covers imports and the stack.
 
 ## Documentation
 
@@ -47,7 +44,7 @@ See [the infrastructure guide](docs/infrastructure.md) for the architecture, dat
 - [AI chat](docs/chat.md): advisor and conversation modes, MCP tools, LangGraph agent, how answers are checked.
 - [Frontend](docs/frontend.md): pages, URL state, run and tests.
 - [Data sources](docs/data-sources.md): why Otodom and OLX, conditions of use.
-- [Next steps](docs/roadmap.md): planned LLM extraction, map, keywords, and AI chat.
+- [Next steps](docs/roadmap.md): data quality, search, accounts, and operations.
 
 ## Repository
 
@@ -57,7 +54,7 @@ See [the infrastructure guide](docs/infrastructure.md) for the architecture, dat
 - [AGENTS.md](AGENTS.md) lists the local verification commands and shared workflow.
 - [docs/data-sources.md](docs/data-sources.md) compares the candidate data sources and the reasoning behind the choice.
 - [docs/skills.md](docs/skills.md) records the installed agent skills and upstream versions.
-- [GitHub Actions](.github/workflows/ci.yml) checks C# formatting, builds a Release version, and smoke tests `/health` on pull requests and pushes to `main`.
+- [GitHub Actions](.github/workflows/ci.yml) checks the API, browser flows, imports, and the assembled Compose app.
 - [deploy/Dockerfile](deploy/Dockerfile) packages the published API as a non-root ASP.NET Core container.
 
 ## Container delivery

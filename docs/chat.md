@@ -14,11 +14,11 @@ flowchart LR
 
 ## Services
 
-Both services are built from `chat/` (one image, two commands) and defined in `compose.yaml`.
+Both services are built from `chat/` (one image, two commands) and defined in the `ai` profile of `compose.yaml`.
 
 | Service | Command | Role |
 | --- | --- | --- |
-| `listings-mcp` | `python mcp_server.py` | MCP server with the tools below. Read-only, talks only to the listings API (`API_UPSTREAM`, by default the API on the host) |
+| `listings-mcp` | `python mcp_server.py` | MCP server with the tools below. Read-only, talks only to the listings API (`API_UPSTREAM`, by default the Compose API service) |
 | `chat` | `uvicorn app:create_app --factory` | LangGraph agent, the streaming endpoint `POST /api/chat` and the conversation endpoints. nginx forwards `/api/chat` and `/api/chat/*` here. Conversations live in the `chat-data` volume |
 
 The MCP server is a separate process on purpose: the tools can be reused by any MCP client (for example Claude Desktop pointed at `http://localhost:8000/mcp` if you publish the port), and the agent can be tested with a fake model and fake tools.
@@ -83,11 +83,11 @@ One LangGraph graph: `agent → tools → agent … → answer`, with a SQLite c
 
 ## Run and test
 
-The chat needs the model behind LiteLLM (`LITELLM_PROVIDER_API_KEY` in `.env`) and the API on port 5080.
+The chat needs the model behind LiteLLM (`LITELLM_PROVIDER_API_KEY` in `.env`) and the listings API started by Compose.
 
 ```sh
-docker compose up --build --detach --wait chat frontend   # then open http://localhost:8080
-docker compose exec -T chat python -m unittest -v test_tools test_agent   # fake model and API, no network (CI-style run: see below)
+docker compose --profile ai up --build --detach --wait   # then open http://localhost:8080
+docker compose --profile ai exec -T chat python -m unittest -v test_tools test_agent   # fake model and API, no network (CI-style run: see below)
 cd frontend && npm test                                   # panel against a mocked /api/chat
 ```
 

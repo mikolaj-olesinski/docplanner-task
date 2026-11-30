@@ -35,6 +35,21 @@ test("filtry i sortowanie trafiają do API", async ({ page }) => {
   });
 });
 
+test("filtry metrażu przyjmują wartości dziesiętne", async ({ page }) => {
+  const seen = await mockApi(page);
+  await page.goto("/");
+  if (await page.getByRole("button", { name: /Filtry/ }).isVisible()) await page.getByRole("button", { name: /Filtry/ }).click();
+  const filters = page.getByRole("form", { name: "Filtry" });
+  await filters.getByLabel("Powierzchnia od").fill("49.25");
+  await filters.getByLabel("Powierzchnia do").fill("52.75");
+  await filters.getByRole("button", { name: "Zastosuj" }).click();
+
+  await expect(page).toHaveURL(/minArea=49\.25&maxArea=52\.75/);
+  await expect.poll(() => Object.fromEntries(seen.listings.at(-1) ?? [])).toMatchObject({
+    minArea: "49.25", maxArea: "52.75",
+  });
+});
+
 test("paginacja przechodzi między stronami", async ({ page }) => {
   const seen = await mockApi(page);
   await page.goto("/");
@@ -73,6 +88,24 @@ test("filtry udogodnień trafiają do API tylko po zaznaczeniu", async ({ page }
   await filters.getByRole("button", { name: "Zastosuj" }).click();
   await expect.poll(() => Object.fromEntries(seen.listings.at(-1) ?? [])).toMatchObject({ balcony: "true", maxFee: "700" });
   expect(seen.listings.at(-1)?.has("parking")).toBe(false);
+});
+
+test("filtry udogodnień są niedostępne bez odczytanych danych", async ({ page }) => {
+  await mockApi(page, { hasAmenityFilters: false });
+  await page.goto("/");
+  if (await page.getByRole("button", { name: /Filtry/ }).isVisible()) await page.getByRole("button", { name: /Filtry/ }).click();
+  const filters = page.getByRole("form", { name: "Filtry" });
+  await expect(filters.getByLabel("Balkon lub taras")).toBeDisabled();
+  await expect(filters.getByLabel("Czynsz do (zł)")).toBeDisabled();
+  await expect(filters.getByText("Brak odczytanych danych o udogodnieniach i czynszu.")).toBeVisible();
+  await expect(filters.getByLabel("Powierzchnia od")).toBeEnabled();
+
+  await page.goto("/?balcony=true");
+  if (await page.getByRole("button", { name: /Filtry/ }).isVisible()) await page.getByRole("button", { name: /Filtry/ }).click();
+  await filters.getByLabel("Balkon lub taras").uncheck();
+  await filters.getByRole("button", { name: "Zastosuj" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(filters.getByLabel("Balkon lub taras")).toBeDisabled();
 });
 
 test("na wąskim ekranie (320 px) strona nie przewija się w poziomie", async ({ page }) => {

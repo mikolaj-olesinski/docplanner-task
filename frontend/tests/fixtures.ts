@@ -44,7 +44,7 @@ export interface Seen {
 const GUEST = { id: 1, email: null, isGuest: true };
 
 /** Serves 45 offers (page size 20 -> 3 pages) and records every list request. */
-export async function mockApi(page: Page, options: { cookieNotice?: boolean } = {}): Promise<Seen> {
+export async function mockApi(page: Page, options: { cookieNotice?: boolean; hasAmenityFilters?: boolean } = {}): Promise<Seen> {
   // The cookie notice is dismissed up front, because on a phone it would cover the page bottom; one test keeps it.
   if (!options.cookieNotice) await page.addInitScript(() => localStorage.setItem("cookie-notice-seen", "1"));
   const seen: Seen = { listings: [], map: [], account: { email: null, favorites: [], calls: [] } };
@@ -71,6 +71,7 @@ export async function mockApi(page: Page, options: { cookieNotice?: boolean } = 
         pricePln: { min: 189000, max: 3600000 },
         areaM2: { min: 15, max: 120 },
         rooms: { min: 1, max: 5 },
+        hasAmenityFilters: options.hasAmenityFilters ?? true,
       },
     }),
   );

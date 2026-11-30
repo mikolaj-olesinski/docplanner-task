@@ -5,7 +5,7 @@
 #   scripts/import.sh otodom        import one source
 #   scripts/import.sh all --offline use the synthetic fixtures instead of the live sites
 #
-# Prints one run ID per source. Follow progress in Grafana under "Listing imports".
+# Prints one run ID per source. Check the worker logs for the result.
 set -eu
 cd "$(dirname "$0")/.."
 

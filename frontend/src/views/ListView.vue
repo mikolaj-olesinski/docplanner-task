@@ -9,7 +9,8 @@ const ListingsMap = defineAsyncComponent(() => import("../components/ListingsMap
 const route = useRoute();
 const router = useRouter();
 
-const FIELDS = ["q", "city", "district", "minPrice", "maxPrice", "minArea", "maxArea", "minRooms", "maxRooms", "market", "balcony", "parking", "elevator", "maxFee", "sort"] as const;
+const AMENITY_FIELDS = ["balcony", "parking", "elevator", "maxFee"] as const;
+const FIELDS = ["q", "city", "district", "minPrice", "maxPrice", "minArea", "maxArea", "minRooms", "maxRooms", "market", ...AMENITY_FIELDS, "sort"] as const;
 type Field = (typeof FIELDS)[number];
 
 // The URL is the single source of truth, so a search can be shared and survives a reload.
@@ -30,6 +31,8 @@ function syncForm() {
 syncForm();
 
 const filters = ref<Filters | null>(null);
+const amenityFiltersUnavailable = computed(() => filters.value?.hasAmenityFilters === false);
+const amenityFiltersApplied = computed(() => AMENITY_FIELDS.some((field) => params.value[field]));
 const data = ref<Page | null>(null);
 const points = ref<MapPoint[] | null>(null);
 const error = ref<string | null>(null);
@@ -156,8 +159,8 @@ const pageList = computed(() => {
         <fieldset>
           <legend>Powierzchnia (m²)</legend>
           <div class="pair">
-            <input v-model="form.minArea" type="number" min="0" inputmode="decimal" aria-label="Powierzchnia od" placeholder="od" />
-            <input v-model="form.maxArea" type="number" min="0" inputmode="decimal" aria-label="Powierzchnia do" placeholder="do" />
+            <input v-model="form.minArea" type="number" min="0" step="any" inputmode="decimal" aria-label="Powierzchnia od" placeholder="od" />
+            <input v-model="form.maxArea" type="number" min="0" step="any" inputmode="decimal" aria-label="Powierzchnia do" placeholder="do" />
           </div>
         </fieldset>
         <fieldset>
@@ -177,7 +180,7 @@ const pageList = computed(() => {
             </select>
           </label>
         </fieldset>
-        <fieldset>
+        <fieldset :disabled="amenityFiltersUnavailable && !amenityFiltersApplied" aria-describedby="amenity-filter-hint">
           <legend>Udogodnienia</legend>
           <label class="check"><input v-model="form.balcony" type="checkbox" true-value="true" false-value="" /> Balkon lub taras</label>
           <label class="check"><input v-model="form.parking" type="checkbox" true-value="true" false-value="" /> Parking lub garaż</label>
@@ -185,7 +188,13 @@ const pageList = computed(() => {
           <label>Czynsz do (zł)
             <input v-model="form.maxFee" type="number" min="0" inputmode="numeric" placeholder="np. 700" />
           </label>
-          <p class="hint">Dane odczytane z opisów. Oferty, których opis o tym milczy, są ukryte.</p>
+          <p id="amenity-filter-hint" class="hint">
+            <template v-if="amenityFiltersUnavailable">
+              Brak odczytanych danych o udogodnieniach i czynszu.
+              <template v-if="amenityFiltersApplied">Usuń wybrane filtry udogodnień, aby zobaczyć pozostałe oferty.</template>
+            </template>
+            <template v-else>Te filtry pomijają oferty bez odczytanej informacji, w tym oferty dodane przez użytkowników.</template>
+          </p>
         </fieldset>
         <div class="actions">
           <button type="submit" class="primary">Zastosuj</button>

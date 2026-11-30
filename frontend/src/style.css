@@ -113,6 +113,8 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 @media (prefers-reduced-motion: no-preference) { .card { transition: border-color 0.15s; } }
 
 .filters .check { display: flex; align-items: center; gap: 10px; color: var(--ink); cursor: pointer; }
+.filters fieldset:disabled .check { color: var(--muted); cursor: default; }
+.filters input:disabled { background: var(--paper); }
 input[type="checkbox"] { width: 18px; height: 18px; padding: 0; margin: 0; flex: none; accent-color: var(--teal); }
 .hint { margin: 4px 0 0; font-size: 0.85em; color: var(--muted); }
 

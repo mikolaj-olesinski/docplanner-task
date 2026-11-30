@@ -4,14 +4,14 @@ The API serves imported and user-published offers from MySQL. The contract is th
 
 ## Run it
 
-Set the connection string and start the API. The Compose MySQL service does not publish a port, so point the string at a MySQL you can reach.
+The [default Compose stack](../README.md#run-the-demo) exposes the API at `http://localhost:5080` and connects it to MySQL on the Compose network. To run the API directly during development, set the connection string to a MySQL instance that is reachable from the host.
 
 ```sh
 ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;Password=...;Database=listings" \
   dotnet run --project src/Docplanner.Listings.Api -- --urls http://localhost:5080
 ```
 
-[`listings.http`](../src/Docplanner.Listings.Api/listings.http) has a request for every endpoint. `/health` answers without a database.
+[`listings.http`](../src/Docplanner.Listings.Api/listings.http) has a request for every endpoint. `/health` checks process liveness. Query `/api/listings?pageSize=1` to verify database access.
 
 ## Endpoints
 
@@ -20,7 +20,7 @@ ConnectionStrings__Listings="Server=127.0.0.1;Port=3306;User ID=listings_worker;
 | `GET /api/listings` | One page of offers: full-text search, filters, sorting, paging |
 | `GET /api/listings/{id}` | One offer with description and photos; `404` problem details when it does not exist |
 | `GET /api/listings/map` | A point (id, title, coordinates, price, area, rooms) for every offer with coordinates that matches the same filters as the list; sort and paging are ignored; at most 1000 points |
-| `GET /api/listings/filters` | Cities, districts and price, area and room ranges for the filter form |
+| `GET /api/listings/filters` | Cities, districts, price/area/room ranges, and `hasAmenityFilters` for the filter form |
 | `POST /api/session` | Starts or resumes the browser's session; creates an anonymous guest and sets the cookie when there is none |
 | `POST /api/auth/register` | Turns the guest into an account (e-mail and password); favorites stay |
 | `POST /api/auth/login` | Logs in; favorites of the guest session in use join the account's |
@@ -47,6 +47,8 @@ All are optional.
 | `maxFee` | Highest monthly building fee in PLN; offers without a stated fee are excluded |
 | `sort` | `relevance` (default with `q`), `newest` (default without `q`), `priceAsc`, `priceDesc`, `pricePerM2Asc`, `areaDesc` |
 | `page`, `pageSize` | Page from 1; 1 to 100 offers per page, default 20 |
+
+`hasAmenityFilters` indicates that the catalog has at least one successfully extracted amenity or known monthly fee. The frontend uses it to show whether the amenity controls have data available.
 
 A filter excludes offers whose value is unknown: `minPrice=1` hides offers without a price. When sorting by price, price per m² or area, offers without that value come last. Ties are ordered by id, so pages never overlap.
 
@@ -81,7 +83,7 @@ See the [database upgrade](infrastructure.md#upgrade-an-existing-database-for-us
 - JSON properties are camelCase and enums are camelCase strings. Missing values are `null`, never `0` or an empty string.
 - Prices are PLN numbers, areas are m², times are ISO 8601 in UTC.
 - An offer is identified by its numeric `id`. `sourceUrl` links to the original portal offer when there is one. `source` identifies the portal or a manual publication.
-- Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`: for a stored file it is a path on this API (`/api/photos/otodom/123/0.jpg`, so prefix the API address), otherwise the portal CDN address, which is also `sourceUrl`. The files come from `Photos:Directory` (environment `Photos__Directory`, default `/data/photos`, the importer's `photos-data` volume); without that directory the API still starts, but stored photos answer 404.
+- Photos: every offer has `mainPhoto` (`null` when it has none) and the detail response has `photos` in display order. A photo is `{ url, sourceUrl }`. The frontend always shows `url`: for a stored file it is a path on this API (`/api/photos/<stored-relative-path>`, so prefix the API address), otherwise the portal CDN address, which is also `sourceUrl`. Compose mounts the importer's `photos-data` volume read-only at `/data/photos`. A standalone API can use `Photos__Directory` to read files from a different location. If the database points to a local file that is absent, the photo endpoint returns 404.
 
 ## Search notes
 
@@ -90,5 +92,3 @@ Search uses MySQL's ngram full-text index in boolean mode: each word becomes a r
 ## Not covered yet
 
 - The API uses the importer's MySQL account. Separate accounts with grants for each service's reads and writes would narrow access.
-- The API is not a Compose service yet. The frontend service reaches it on the host through `API_UPSTREAM`.
-- When the API becomes a Compose service, mount `photos-data` read-only at `/data/photos`.
