@@ -1,5 +1,8 @@
+import asyncio
 import json
+import os
 import unittest
+import uuid
 
 import agent
 import httpx
@@ -12,7 +15,9 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
-from store import ThreadStore
+from store import MAX_THREADS_PER_USER, MemoryThreadStore, ThreadStore
+
+TEST_DB_URL = os.environ.get("CHAT_TEST_DB_URL") or os.environ.get("CHAT_DB_URL")
 
 
 class ScriptedModel(BaseChatModel):
@@ -264,7 +269,7 @@ class HttpTests(unittest.TestCase):
             model=model,
             mcp_tools=tools or [search_listings],
             saver=InMemorySaver(),
-            store=ThreadStore(),
+            store=MemoryThreadStore(),
             api=fake_api(favorites, seen),
         )
         client = TestClient(create_app(service))
@@ -315,6 +320,19 @@ class HttpTests(unittest.TestCase):
         finally:
             app_module.RATE_LIMIT = 20
         self.assertEqual(codes, [200, 200, 429, 200])
+
+    def test_a_busy_assistant_refuses_new_turns_instead_of_queueing_them(self):
+        client, service, _ = self.client()
+        service.turns = asyncio.Semaphore(0)  # every slot is taken
+        self.assertEqual(self.ask(client).status_code, 429)
+        self.assertEqual(client.get("/api/chat/threads").status_code, 200)  # reading still works
+
+    def test_an_exhausted_budget_gets_its_own_message(self):
+        self.assertIn(
+            "Limit kosztów",
+            agent.error_message(RuntimeError("Budget has been exceeded! Max budget: 5.0")),
+        )
+        self.assertIn("chwilowo niedostępny", agent.error_message(RuntimeError("provider down")))
 
     def test_health_needs_no_session(self):
         client, _, _ = self.client(token=None)
@@ -451,34 +469,122 @@ class HttpTests(unittest.TestCase):
         finally:
             session_token.reset(reset)
 
+    @unittest.skipUnless(
+        TEST_DB_URL, "needs MySQL: set CHAT_TEST_DB_URL (or run inside the chat container)"
+    )
     def test_history_survives_a_restart_of_the_service(self):
-        import tempfile
-
         import app as app_module
 
-        with tempfile.TemporaryDirectory() as directory:
-            app_module.DB_PATH = f"{directory}/chat.sqlite"
-            try:
+        thread = "restart-" + uuid.uuid4().hex
+        app_module.DB_URL = TEST_DB_URL
 
-                def start():
-                    service = Service(
-                        model=ScriptedModel(script=[AIMessage(content="Pamiętam.")], calls=[]),
-                        mcp_tools=[search_listings],
-                        api=fake_api(),
-                    )
-                    client = TestClient(create_app(service))
-                    client.cookies.set("listings_session", "tok-anna")
-                    return client
+        def start():
+            service = Service(
+                model=ScriptedModel(script=[AIMessage(content="Pamiętam.")], calls=[]),
+                mcp_tools=[search_listings],
+                api=fake_api(),
+            )
+            client = TestClient(create_app(service))
+            client.cookies.set("listings_session", "tok-anna")
+            return client
 
-                with start() as client:
-                    self.ask(client, "zapamiętaj to")
-                with start() as client:  # a new process with the same file
-                    restored = client.get("/api/chat/threads/thread-0001").json()
-                    self.assertEqual(
-                        [m["text"] for m in restored["messages"]], ["zapamiętaj to", "Pamiętam."]
-                    )
-            finally:
-                app_module.DB_PATH = "/data/chat.sqlite"
+        with start() as client:
+            self.ask(client, "zapamiętaj to", thread=thread)
+        with start() as client:  # a new process, the same database
+            restored = client.get(f"/api/chat/threads/{thread}").json()
+            self.assertEqual(
+                [m["text"] for m in restored["messages"]], ["zapamiętaj to", "Pamiętam."]
+            )
+            client.delete(f"/api/chat/threads/{thread}")
+
+
+class StoreContract:
+    """Behaviour every thread store must have; the in-memory one and the MySQL one run the same tests."""
+
+    async def make_store(self):
+        raise NotImplementedError
+
+    async def test_threads_are_listed_newest_first_per_user_and_mode(self):
+        store = await self.make_store()
+        user = uuid.uuid4().int % 10**9
+        await store.touch(user, "aaaaaaaa-1", "chat", "  first   question  ")
+        await store.touch(user, "aaaaaaaa-2", "advisor", "second")
+        await store.touch(user, "aaaaaaaa-1", "chat", "ignored: the title stays")
+        listed = await store.list(user)
+        self.assertEqual([t["threadId"] for t in listed], ["aaaaaaaa-1", "aaaaaaaa-2"])
+        self.assertEqual(listed[0]["title"], "first question")
+        self.assertEqual([t["threadId"] for t in await store.list(user, "advisor")], ["aaaaaaaa-2"])
+        self.assertEqual(await store.list(user + 1), [])
+        self.assertEqual((await store.get(user, "aaaaaaaa-2"))["mode"], "advisor")
+        self.assertIsNone(await store.get(user + 1, "aaaaaaaa-2"))
+
+    async def test_the_oldest_threads_beyond_the_limit_are_dropped_and_reported(self):
+        store = await self.make_store()
+        user = uuid.uuid4().int % 10**9
+        dropped = []
+        for n in range(MAX_THREADS_PER_USER + 2):
+            dropped += await store.touch(user, f"thread-{n:04d}", "chat", f"q{n}")
+        self.assertEqual(sorted(dropped), ["thread-0000", "thread-0001"])
+        self.assertEqual(len(await store.list(user)), MAX_THREADS_PER_USER)
+
+    async def test_delete_reports_whether_a_thread_existed(self):
+        store = await self.make_store()
+        user = uuid.uuid4().int % 10**9
+        await store.touch(user, "thread-0001", "chat", "q")
+        self.assertTrue(await store.delete(user, "thread-0001"))
+        self.assertFalse(await store.delete(user, "thread-0001"))
+
+    async def test_hits_are_counted_per_user_and_refused_over_the_limit(self):
+        store = await self.make_store()
+        user = uuid.uuid4().int % 10**9
+        results = [await store.hit(user, 3) for _ in range(5)]
+        self.assertEqual(results, [True, True, True, False, False])
+        self.assertTrue(await store.hit(user + 1, 3))
+
+
+class MemoryStoreTests(StoreContract, unittest.IsolatedAsyncioTestCase):
+    async def make_store(self):
+        return MemoryThreadStore()
+
+
+@unittest.skipUnless(
+    TEST_DB_URL, "needs MySQL: set CHAT_TEST_DB_URL (or run inside the chat container)"
+)
+class MySqlStoreTests(StoreContract, unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import aiomysql
+        from langgraph.checkpoint.mysql.aio import AIOMySQLSaver
+
+        self.pool = await aiomysql.create_pool(
+            **AIOMySQLSaver.parse_conn_string(TEST_DB_URL),
+            autocommit=True,
+            init_command="SET time_zone = '+00:00'",
+        )
+
+    async def asyncTearDown(self):
+        self.pool.close()
+        await self.pool.wait_closed()
+
+    async def make_store(self):
+        store = ThreadStore(self.pool)
+        await store.setup()
+        return store
+
+    async def test_idle_threads_expire_and_are_reported_for_the_checkpoint_cleanup(self):
+        store = await self.make_store()
+        user = uuid.uuid4().int % 10**9
+        await store.touch(user, "thread-old1", "chat", "old")
+        await store.touch(user, "thread-new1", "chat", "new")
+        await store._run(
+            "UPDATE chat_threads SET updated_at = CURRENT_TIMESTAMP(3) - INTERVAL 40 DAY "
+            "WHERE user_id = %s AND thread_id = 'thread-old1'",
+            (user,),
+        )
+        gone = await store.expire(30)
+        self.assertIn((user, "thread-old1"), gone)
+        self.assertNotIn((user, "thread-new1"), gone)
+        self.assertEqual([t["threadId"] for t in await store.list(user)], ["thread-new1"])
+        await store.delete(user, "thread-new1")
 
 
 if __name__ == "__main__":

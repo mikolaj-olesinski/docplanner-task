@@ -8,6 +8,14 @@ A real estate listings prototype for apartments in Kraków. It combines offers f
 
 **[Project presentation (10 slides, PDF)](docs/presentation/docplanner-presentation.pdf)** walks through the goal, infrastructure, frontend, backend, import queue, AI and scenarios. The [editable PPTX](docs/presentation/docplanner-presentation.pptx) and the Excalidraw sources of the diagrams (`docs/presentation/diagrams/`) are in the same folder. It uses only mocked screenshots and synthetic examples.
 
+### Videos
+
+Three silent Full HD recordings with English captions from the local demo catalog.
+
+1. [Find and save a listing (0:27)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/01-find-and-save.mp4) walks through filters, the photo gallery, and Favorites.
+2. [Compare prices on the map (0:26)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/02-compare-on-the-map.mp4) shows total prices, prices per square metre, and how to open a listing from a pin.
+3. [Use the AI assistant (1:09)](https://github.com/mikolaj-olesinski/docplanner-task/releases/download/demo-videos/03-ai-assistant.mp4) shows guided questions in Advisor, a comparison in Chat, and reopening a conversation from History.
+
 ### Run the demo
 
 Install Docker with the Compose plugin and run these commands from the repository root.
@@ -46,6 +54,7 @@ Use the default Compose stack for the API, then run `npm ci` and `npm run dev` f
 - [Architecture](docs/architecture.md): components, import flow, read flow, data rules.
 - [Infrastructure](docs/infrastructure.md): queues, workers, database schema, photos, dashboards, LiteLLM, tests.
 - [API](docs/api.md): endpoints, query parameters, contract rules.
+- [Concurrency](docs/concurrency.md): deadlocks, retry, rate limits, what scales.
 - [AI chat](docs/chat.md): advisor and conversation modes, MCP tools, LangGraph agent, how answers are checked.
 - [Frontend](docs/frontend.md): pages, URL state, run and tests.
 - [Data sources](docs/data-sources.md): why Otodom and OLX, conditions of use.

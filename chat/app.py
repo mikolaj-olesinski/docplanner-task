@@ -4,16 +4,15 @@ POST /api/chat answers with a Server-Sent Events stream. Every endpoint needs a 
 against the listings API, conversations are stored per user, and the rate limit counts per user.
 """
 
+import asyncio
 import json
 import logging
 import os
-import time
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-import aiosqlite
+import aiomysql
 import httpx
 from agent import build_graph, history, make_model, run_chat
 from api import ListingsApi
@@ -22,15 +21,22 @@ from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from identity import COOKIE, ContextAuth, session_token
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.checkpoint.mysql.aio import AIOMySQLSaver
 from pydantic import BaseModel, Field
-from store import ThreadStore
+from store import EXPIRE_BATCH, ThreadStore
 from tools import brief
 
 LOGGER = logging.getLogger(__name__)
 MCP_URL = os.environ.get("MCP_URL", "http://listings-mcp:8000/mcp")
-DB_PATH = os.environ.get("CHAT_DB", "/data/chat.sqlite")
+# The database shared by every chat instance: LangGraph checkpoints, the conversation list and the rate limit counters.
+DB_URL = os.environ.get("CHAT_DB_URL", "mysql://chat:chat@mysql:3306/chat")
+EXPIRE_AFTER_DAYS = int(
+    os.environ.get("CHAT_EXPIRE_DAYS", "30")
+)  # idle conversations are deleted after this long
 RATE_LIMIT = int(os.environ.get("CHAT_RATE_LIMIT", "20"))  # messages per user per minute
+# Answers streaming at the same moment in this process. One turn can call the model up to MAX_STEPS times, so
+# without a cap a burst of visitors could queue far more paid calls than the model provider allows.
+MAX_CONCURRENT_TURNS = int(os.environ.get("CHAT_MAX_CONCURRENT_TURNS", "8"))
 THREAD_ID = {"min_length": 8, "max_length": 64, "pattern": r"^[A-Za-z0-9-]+$"}
 ThreadId = Annotated[str, Path(**THREAD_ID)]
 
@@ -53,11 +59,11 @@ class Service:
 
     def __init__(self, model=None, mcp_tools=None, saver=None, store=None, api=None):
         self.model, self.mcp_tools, self.graph = model, mcp_tools, None
-        self.persistent = saver is None  # production: SQLite file, opened in the app's lifespan
+        self.persistent = saver is None  # production: MySQL, opened in the app's lifespan
         self.saver = saver or InMemorySaver()
         self.store = store
         self.api = api or ListingsApi()
-        self.hits: dict[int, deque[float]] = defaultdict(deque)
+        self.turns = asyncio.Semaphore(MAX_CONCURRENT_TURNS)
 
     async def get_graph(self):
         if self.graph is None:
@@ -75,13 +81,10 @@ class Service:
             self.graph = build_graph(self.model or make_model(), self.mcp_tools, self.saver)
         return self.graph
 
-    def limit(self, user_id: int) -> None:
-        now, hits = time.monotonic(), self.hits[user_id]
-        while hits and now - hits[0] > 60:
-            hits.popleft()
-        if len(hits) >= RATE_LIMIT:
+    async def limit(self, user_id: int) -> None:
+        """Count a message. The counter is in the shared database, so the limit holds however many instances run."""
+        if not await self.store.hit(user_id, RATE_LIMIT):
             raise HTTPException(429, "Za dużo wiadomości. Poczekaj chwilę.")
-        hits.append(now)
 
     async def favorites(self, user: User) -> list[dict]:
         """The user's saved offers for the system prompt. Without them the assistant still works."""
@@ -94,6 +97,20 @@ class Service:
     async def forget(self, user_id: int, thread_ids: list[str]) -> None:
         for thread_id in thread_ids:
             await self.saver.adelete_thread(thread_key(user_id, thread_id))
+
+
+async def expire_loop(service: "Service") -> None:
+    """Hourly: delete conversations nobody touched for EXPIRE_AFTER_DAYS (abandoned guests leave them behind)."""
+    while True:
+        try:
+            gone = await service.store.expire(EXPIRE_AFTER_DAYS)
+            for user_id, thread_id in gone:
+                await service.saver.adelete_thread(thread_key(user_id, thread_id))
+            if len(gone) >= EXPIRE_BATCH:
+                continue  # more are waiting
+        except Exception:
+            LOGGER.exception("could not delete old conversations")
+        await asyncio.sleep(3600)
 
 
 def thread_key(user_id: int, thread_id: str) -> str:
@@ -110,14 +127,29 @@ def create_app(service: Service | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        if service.persistent:
-            os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
-            service.store = ThreadStore(DB_PATH)
-            async with aiosqlite.connect(DB_PATH) as connection:
-                service.saver = AsyncSqliteSaver(connection)
-                yield
-        else:
+        if not service.persistent:
             yield
+            return
+        pool = await aiomysql.create_pool(
+            **AIOMySQLSaver.parse_conn_string(DB_URL),
+            autocommit=True,
+            minsize=1,
+            maxsize=5,
+            pool_recycle=1800,  # MySQL closes idle connections; a recycled one is never half dead
+            charset="utf8mb4",
+            init_command="SET time_zone = '+00:00'",
+        )
+        service.store = ThreadStore(pool)
+        await service.store.setup()
+        service.saver = AIOMySQLSaver(pool)
+        await service.saver.setup()
+        cleaner = asyncio.create_task(expire_loop(service))
+        try:
+            yield
+        finally:
+            cleaner.cancel()
+            pool.close()
+            await pool.wait_closed()
 
     app = FastAPI(title="Listings chat", openapi_url=None, docs_url=None, lifespan=lifespan)
 
@@ -140,26 +172,33 @@ def create_app(service: Service | None = None) -> FastAPI:
 
     @app.post("/api/chat")
     async def chat(body: ChatRequest, user: User = Depends(authenticate)):
-        service.limit(user.id)
+        await service.limit(user.id)
         try:
             graph = await service.get_graph()
         except Exception:
             LOGGER.exception("chat tools are not available")
             raise HTTPException(503, "Asystent jest chwilowo niedostępny.") from None
+        if service.turns.locked():
+            raise HTTPException(429, "Asystent jest teraz zajęty. Spróbuj za chwilę.")
         favorites = await service.favorites(user)
         await service.forget(
-            user.id, service.store.touch(user.id, body.thread_id, body.mode, body.message)
+            user.id, await service.store.touch(user.id, body.thread_id, body.mode, body.message)
         )
 
         async def stream():
             # The MCP client reads this while it calls tools during the turn (see identity.py).
             reset = session_token.set(user.token)
             try:
-                async for event, data in run_chat(
-                    graph, thread_key(user.id, body.thread_id), body.message, body.mode, favorites
-                ):
-                    yield sse(event, data)
-                yield sse("done", {})
+                async with service.turns:
+                    async for event, data in run_chat(
+                        graph,
+                        thread_key(user.id, body.thread_id),
+                        body.message,
+                        body.mode,
+                        favorites,
+                    ):
+                        yield sse(event, data)
+                    yield sse("done", {})
             finally:
                 session_token.reset(reset)
 
@@ -173,11 +212,11 @@ def create_app(service: Service | None = None) -> FastAPI:
     async def threads(
         mode: Literal["advisor", "chat"] | None = None, user: User = Depends(authenticate)
     ):
-        return service.store.list(user.id, mode)
+        return await service.store.list(user.id, mode)
 
     @app.get("/api/chat/threads/{thread_id}")
     async def thread(thread_id: ThreadId, user: User = Depends(authenticate)):
-        found = service.store.get(user.id, thread_id)
+        found = await service.store.get(user.id, thread_id)
         if found is None:
             raise HTTPException(404, "Nie ma takiej rozmowy.")
         graph = await service.get_graph()
@@ -191,7 +230,7 @@ def create_app(service: Service | None = None) -> FastAPI:
 
     @app.delete("/api/chat/threads/{thread_id}", status_code=204)
     async def delete_thread(thread_id: ThreadId, user: User = Depends(authenticate)):
-        if not service.store.delete(user.id, thread_id):
+        if not await service.store.delete(user.id, thread_id):
             raise HTTPException(404, "Nie ma takiej rozmowy.")
         await service.forget(user.id, [thread_id])
         return Response(status_code=204)

@@ -13,14 +13,14 @@ async function mockChat(page: Page, answers: string[]) {
   return requests;
 }
 
-test("czat odpowiada strumieniem, linkuje tylko zweryfikowane oferty i pokazuje karty", async ({ page }) => {
+test("czat odpowiada strumieniem i pokazuje po jednym linku do zweryfikowanych ofert", async ({ page }) => {
   await mockApi(page);
   const requests = await mockChat(page, [
     sse([
       ["token", { text: "Już szukam." }],
       ["reset", {}],
       ["tool", { name: "search_listings" }],
-      ["token", { text: "Polecam **Podgórze**: [#3] oraz [#99]." }],
+      ["token", { text: "Polecam **Podgórze**: [#3]( /oferty/3 ) oraz [#99](/oferty/99)." }],
       ["citations", { listings: [offer], unverified: [99] }],
       ["done", {}],
     ]),
@@ -36,7 +36,7 @@ test("czat odpowiada strumieniem, linkuje tylko zweryfikowane oferty i pokazuje 
   await expect(reply).not.toContainText("Już szukam");
   await expect(reply.locator("strong").first()).toHaveText("Podgórze");
   await expect(reply.getByRole("link", { name: "#3", exact: true })).toHaveAttribute("href", "/oferty/3");
-  await expect(reply.locator(".cards a")).toHaveCount(1); // #99 was never returned by a tool: no link, no card
+  await expect(reply.getByRole("link")).toHaveCount(1); // #99 was never returned by a tool.
   expect(requests[0]).toMatchObject({ message: "Co polecasz?", mode: "chat" });
   expect(String(requests[0].threadId).length).toBeGreaterThanOrEqual(8);
 });
@@ -52,7 +52,7 @@ test("doradca pokazuje przyciski odpowiedzi i trzyma osobną rozmowę od trybu r
   await page.getByRole("button", { name: "Asystent AI" }).click();
   await page.getByRole("button", { name: "Zacznij dobieranie mieszkania" }).click();
   await expect(page.locator(".msg.assistant")).toHaveText("Jaki masz budżet?");
-  await page.getByRole("button", { name: "do 600 tys." }).click();
+  await page.getByRole("log").getByRole("button", { name: "do 600 tys." }).click();
   await expect(page.locator(".msg.assistant").last()).toHaveText("Ile pokoi?");
 
   await page.getByRole("radio", { name: "Rozmowa" }).click();
@@ -108,7 +108,8 @@ test("po odświeżeniu czat przywraca ostatnią rozmowę i kontynuuje ją w tym 
 test("historia pozwala otworzyć i usunąć rozmowę", async ({ page }) => {
   await mockApi(page);
   const { messages: _messages, suggestions: _suggestions, ...info } = saved;
-  let threads = [info];
+  const longTitle = `${saved.title} ${"Chcę porównać mieszkania w różnych dzielnicach Krakowa. ".repeat(3)}`;
+  let threads = [{ ...info, title: longTitle }];
   const deleted: string[] = [];
   await page.route("**/api/chat/threads", (route) => route.fulfill({ json: threads }));
   await page.route(`**/api/chat/threads/${saved.threadId}`, (route) => {
@@ -124,7 +125,9 @@ test("historia pozwala otworzyć i usunąć rozmowę", async ({ page }) => {
   await page.getByRole("button", { name: "Asystent AI" }).click();
   await page.getByRole("button", { name: "Historia" }).click();
   await expect(page.getByRole("list", { name: "Poprzednie rozmowy" })).toContainText("Co polecasz?");
-  await page.getByRole("button", { name: "Usuń rozmowę: Co polecasz?" }).click();
+  const remove = page.getByRole("button", { name: "Usuń rozmowę: " + longTitle });
+  await expect(remove).toBeInViewport({ ratio: 1, timeout: 2000 });
+  await remove.click();
   expect(deleted).toEqual([saved.threadId]);
   await expect(page.getByRole("button", { name: "Historia" })).toBeDisabled();
 });

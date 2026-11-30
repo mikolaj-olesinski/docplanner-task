@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -70,6 +71,14 @@ class Outcome:
     error: str | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    # The gateway refused the call because its spending limit is used up. Not a failure of the offer.
+    budget_exhausted: bool = False
+
+
+def is_budget_error(error):
+    """LiteLLM answers 'Budget has been exceeded! Current cost: ..., Max budget: ...' once the spending limit is used up."""
+    text = str(error).lower()
+    return "budget" in text and "exceed" in text
 
 
 BULLET_MARKER = re.compile(r"^[\s\-*•·–]+")
@@ -158,9 +167,16 @@ def build_chain():
     )
 
 
-def extract(chain, listing_id, title, description):
-    """Run one offer through the chain. Never raises: a failure is returned as an outcome."""
+def extract(chain, listing_id, title, description, stop=None):
+    """Run one offer through the chain. Never raises: a failure is returned as an outcome.
+
+    `stop` is shared by the offers of one run. When the gateway reports that the budget is gone, the first offer to see it
+    sets it and the rest return at once without calling the model, so the run ends quickly and nothing else is billed or
+    marked as failed.
+    """
     digest = source_hash(title, description)
+    if stop is not None and stop.is_set():
+        return Outcome(listing_id, digest, budget_exhausted=True)
     try:
         units = split_units(description)
         # Now and then the model answers in prose and makes no tool call. A second try usually works.
@@ -185,6 +201,10 @@ def extract(chain, listing_id, title, description):
         outcome.markdown = render_markdown(units, set(parsed.headings), set(parsed.bullets))
         return outcome
     except Exception as exc:  # One bad offer must not stop the batch.
+        if is_budget_error(exc):
+            if stop is not None:
+                stop.set()
+            return Outcome(listing_id, digest, budget_exhausted=True)
         LOGGER.warning("Enrichment failed for listing %s: %s", listing_id, exc)
         return Outcome(listing_id, digest, error=f"{type(exc).__name__}: {exc}"[:255])
 
@@ -262,8 +282,17 @@ def run(run_id, chain=None, limit=None, model=None):
     with database() as connection, connection.cursor() as cursor:
         work = pending(cursor, limit)
     chain = chain or (build_chain() if work else None)
+    stop = threading.Event()
     with ThreadPoolExecutor(THREADS) as pool:
-        outcomes = list(pool.map(lambda item: extract(chain, *item), work))
+        outcomes = list(pool.map(lambda item: extract(chain, *item, stop), work))
+    # Offers that hit the spending limit are left alone, so the next run picks them up once the limit is raised.
+    if stop.is_set():
+        LOGGER.warning(
+            "LiteLLM budget is used up; %d of %d offers were not processed",
+            sum(outcome.budget_exhausted for outcome in outcomes),
+            len(outcomes),
+        )
+    outcomes = [outcome for outcome in outcomes if not outcome.budget_exhausted]
 
     with database() as connection, connection.cursor() as cursor:
         if outcomes:
