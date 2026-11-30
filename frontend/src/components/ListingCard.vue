@@ -20,6 +20,7 @@ const place = computed(() => [props.listing.district, props.listing.city].filter
       </p>
       <h2>{{ listing.title }}</h2>
       <p class="place">{{ place || "Lokalizacja nieznana" }}</p>
+      <p v-if="listing.authorName" class="place">Dodano przez: {{ listing.authorName }}</p>
       <ul class="facts">
         <li>{{ formatArea(listing.areaM2) }}</li>
         <li>{{ formatRooms(listing.rooms) }}</li>

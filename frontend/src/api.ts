@@ -11,6 +11,7 @@ export interface ListingSummary {
   market: "primary" | "secondary" | null;
   publishedAt: string | null;
   mainPhoto: Photo | string | null;
+  authorName?: string | null;
 }
 
 export interface Photo {
@@ -43,7 +44,7 @@ export interface ListingDetail extends ListingSummary {
   description: string | null;
   advertiserType: string | null;
   source: string;
-  sourceUrl: string;
+  sourceUrl: string | null;
   photos: Photo[];
   // Filled by the LLM worker; both are null until the offer has been processed.
   descriptionMarkdown?: string | null;
@@ -146,3 +147,26 @@ export const removeFavorite = (id: number) => request<void>("DELETE", `/me/favor
 export const register = (email: string, password: string) => request<Me>("POST", "/auth/register", { body: { email, password } });
 export const login = (email: string, password: string) => request<Me>("POST", "/auth/login", { body: { email, password } });
 export const logout = () => request<void>("POST", "/auth/logout");
+
+export interface ManualListingInput {
+  title: string;
+  authorName: string;
+  city: string;
+  district: string;
+  description: string;
+  pricePln: number;
+  areaM2: number;
+  rooms: number | null;
+  floor: number | null;
+  market: ListingSummary["market"];
+}
+
+export interface OwnListing {
+  id: number;
+  title: string;
+}
+
+export const getOwnListings = (signal?: AbortSignal) => get<OwnListing[]>("/me/listings", undefined, signal);
+export const publishListing = (body: ManualListingInput) => request<{ id: number }>("POST", "/me/listings", { body });
+export const updateOwnListing = (id: number, body: ManualListingInput) => request<void>("PUT", `/me/listings/${id}`, { body });
+export const deleteOwnListing = (id: number) => request<void>("DELETE", `/me/listings/${id}`);

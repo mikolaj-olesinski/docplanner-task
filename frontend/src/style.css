@@ -63,7 +63,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .price { margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--ink); }
 .price small { font-size: 0.85rem; font-weight: 400; color: var(--muted); margin-left: 8px; }
 .card h2 { font-size: 1rem; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.place { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.place { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 6px 0 0; font-size: 0.9rem; }
 .facts li + li::before { content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--amber); margin-right: 14px; vertical-align: middle; }
 
@@ -88,7 +88,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .summary { display: grid; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
 .summary .price { font-size: 1.8rem; }
-.summary h1 { font-size: 1.25rem; }
+.summary h1 { font-size: 1.25rem; overflow-wrap: anywhere; }
 .specs { margin: 8px 0; display: grid; }
 .specs div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .specs dt { color: var(--muted); } .specs dd { margin: 0; font-weight: 600; text-align: right; }
@@ -99,7 +99,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .description { max-width: 72ch; margin-top: 36px; }
 .description ul { padding-left: 1.2em; }
 .description h2 { margin-bottom: 12px; }
-.description p { white-space: pre-line; }
+.description p { white-space: pre-line; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 
 @media (max-width: 860px) {

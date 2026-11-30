@@ -913,6 +913,239 @@
           }
         }
       }
+    },
+    "/api/me/listings": {
+      "get": {
+        "tags": [
+          "My Listings"
+        ],
+        "summary": "List offers published by the signed-in account",
+        "operationId": "GetMyListings",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnListing"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "My Listings"
+        ],
+        "summary": "Publish an offer under a public author name",
+        "operationId": "PublishListing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualListingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/listings/{id}": {
+      "put": {
+        "tags": [
+          "My Listings"
+        ],
+        "summary": "Replace the editable fields of an offer owned by the signed-in account",
+        "operationId": "UpdateMyListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualListingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "My Listings"
+        ],
+        "summary": "Remove an offer owned by the signed-in account",
+        "operationId": "DeleteMyListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1052,7 +1285,8 @@
           "mainPhoto",
           "photos",
           "descriptionMarkdown",
-          "features"
+          "features",
+          "authorName"
         ],
         "type": "object",
         "properties": {
@@ -1184,11 +1418,14 @@
           },
           "source": {
             "type": "string",
-            "description": "Portal the offer came from, e.g. \u0060otodom\u0060 or \u0060olx\u0060."
+            "description": "Source of the offer, e.g. \u0060otodom\u0060, \u0060olx\u0060, or \u0060manual\u0060."
           },
           "sourceUrl": {
-            "type": "string",
-            "description": "Address of the offer at the portal."
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Address at the portal, or null for an offer published here."
           },
           "publishedAt": {
             "type": [
@@ -1243,6 +1480,13 @@
                 "$ref": "#/components/schemas/ListingFeatures"
               }
             ]
+          },
+          "authorName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Public name of the user who published the offer, or null for imported offers."
           }
         },
         "description": "An offer with everything the detail page shows."
@@ -1418,7 +1662,8 @@
           "floor",
           "market",
           "publishedAt",
-          "mainPhoto"
+          "mainPhoto",
+          "authorName"
         ],
         "type": "object",
         "properties": {
@@ -1528,9 +1773,116 @@
                 "$ref": "#/components/schemas/Photo"
               }
             ]
+          },
+          "authorName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Public name of the user who published the offer, or null for imported offers."
           }
         },
         "description": "An offer as shown on the listing page."
+      },
+      "ManualListingInput": {
+        "required": [
+          "title",
+          "authorName",
+          "city"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "maxLength": 255,
+            "type": "string",
+            "description": "Public listing title."
+          },
+          "authorName": {
+            "maxLength": 60,
+            "pattern": "[^@\\r\\n]\u002B",
+            "type": "string",
+            "description": "Public name chosen by the author."
+          },
+          "city": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "City where the flat is located."
+          },
+          "district": {
+            "maxLength": 100,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "District, if known."
+          },
+          "description": {
+            "maxLength": 6000,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Public description."
+          },
+          "pricePln": {
+            "maximum": 99999999.99,
+            "minimum": 0.01,
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Asking price in PLN.",
+            "format": "double"
+          },
+          "areaM2": {
+            "maximum": 9999.99,
+            "minimum": 1,
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Usable floor area in square metres.",
+            "format": "double"
+          },
+          "rooms": {
+            "maximum": 255,
+            "minimum": 1,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Number of rooms, if known.",
+            "format": "int32"
+          },
+          "floor": {
+            "maximum": 255,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Floor number, with 0 for ground floor.",
+            "format": "int32"
+          },
+          "market": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Primary or secondary market, if known.",
+                "$ref": "#/components/schemas/Market"
+              }
+            ]
+          }
+        },
+        "description": "The editable fields of a listing published by an account."
       },
       "MapPoint": {
         "required": [
@@ -1646,6 +1998,27 @@
         },
         "description": "Who the browser is. Everyone is a guest until they register."
       },
+      "OwnListing": {
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "description": "A published listing in the owner\u0027s list."
+      },
       "Photo": {
         "required": [
           "url",
@@ -1710,6 +2083,23 @@
           "new",
           null
         ]
+      },
+      "PublishedListing": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        },
+        "description": "The identifier of the newly published listing."
       },
       "RangeOfdecimal": {
         "required": [
@@ -1823,6 +2213,9 @@
     },
     {
       "name": "Account"
+    },
+    {
+      "name": "My Listings"
     }
   ]
 }

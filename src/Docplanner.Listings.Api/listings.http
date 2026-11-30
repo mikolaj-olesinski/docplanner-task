@@ -56,3 +56,21 @@ Content-Type: application/json
 
 ###
 POST {{baseUrl}}/api/auth/logout
+
+### Publish an offer after registering or logging in
+POST {{baseUrl}}/api/me/listings
+Content-Type: application/json
+
+{
+  "title": "Mieszkanie przy parku",
+  "authorName": "Anna z Krakowa",
+  "city": "Kraków",
+  "district": "Podgórze",
+  "pricePln": 600000,
+  "areaM2": 50.5,
+  "rooms": 2,
+  "market": "secondary"
+}
+
+### Your published offers
+GET {{baseUrl}}/api/me/listings

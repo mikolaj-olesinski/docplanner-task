@@ -13,7 +13,9 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
     // Facts from the LLM worker. An offer that was not processed has no row, so its facts are unknown.
     private const string Join = "LEFT JOIN listing_enrichment e ON e.listing_id = l.id AND e.status = 'succeeded'";
 
-    private const string SummaryColumns = "l.id, l.title, l.city, l.district, l.price_pln, l.price_per_m2_pln, l.area_m2, l.rooms, l.floor, l.market, l.published_at";
+    private const string AuthorJoin = "LEFT JOIN listing_authors a ON a.listing_id = l.id";
+
+    private const string SummaryColumns = "l.id, l.title, l.city, l.district, l.price_pln, l.price_per_m2_pln, l.area_m2, l.rooms, l.floor, l.market, l.published_at, a.display_name AS author_name";
 
     // The map shows every match at once, so the response is capped to stay small.
     private const int MaxMapPoints = 1000;
@@ -48,7 +50,7 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
             new CommandDefinition($"SELECT COUNT(*) FROM listings l {Join} {where}", parameters, cancellationToken: cancellationToken));
         var rows = (await connection.QueryAsync<SummaryRow>(
             new CommandDefinition(
-                $"SELECT {SummaryColumns} FROM listings l {Join} {where} ORDER BY {orderBy} LIMIT @limit OFFSET @offset",
+                $"SELECT {SummaryColumns} FROM listings l {Join} {AuthorJoin} {where} ORDER BY {orderBy} LIMIT @limit OFFSET @offset",
                 parameters,
                 cancellationToken: cancellationToken))).ToList();
 
@@ -114,8 +116,8 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
                 """
                 SELECT l.id, l.title, l.description, l.city, l.district, l.latitude, l.longitude, l.price_pln, l.price_per_m2_pln,
                        l.area_m2, l.rooms, l.floor, l.market, l.advertiser_type, l.source, l.url, l.published_at,
-                       l.first_seen_at, l.updated_at
-                FROM listings l WHERE l.id = @id
+                       l.first_seen_at, l.updated_at, a.display_name AS author_name
+                FROM listings l LEFT JOIN listing_authors a ON a.listing_id = l.id WHERE l.id = @id
                 """,
                 new { id },
                 cancellationToken: cancellationToken));
@@ -150,7 +152,7 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var rows = (await connection.QueryAsync<SummaryRow>(
-            new CommandDefinition($"SELECT {SummaryColumns} FROM listings l WHERE l.id IN @ids", new { ids }, cancellationToken: cancellationToken))).ToDictionary(row => (long)row.Id);
+            new CommandDefinition($"SELECT {SummaryColumns} FROM listings l {AuthorJoin} WHERE l.id IN @ids", new { ids }, cancellationToken: cancellationToken))).ToDictionary(row => (long)row.Id);
         var photos = (await connection.QueryAsync<PhotoRow>(
             new CommandDefinition(
                 "SELECT listing_id, position, source_url, local_path FROM listing_photos WHERE position = 0 AND listing_id IN @ids",
@@ -214,10 +216,10 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
 
     private sealed record SummaryRow(
         ulong Id, string Title, string? City, string? District, decimal? PricePln, decimal? PricePerM2Pln,
-        decimal? AreaM2, byte? Rooms, byte? Floor, string? Market, DateTime? PublishedAt)
+        decimal? AreaM2, byte? Rooms, byte? Floor, string? Market, DateTime? PublishedAt, string? AuthorName)
     {
         public ListingSummary ToSummary(Photo? mainPhoto) =>
-            new((long)Id, Title, City, District, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor, ParseEnum<Market>(Market), Utc(PublishedAt), mainPhoto);
+            new((long)Id, Title, City, District, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor, ParseEnum<Market>(Market), Utc(PublishedAt), mainPhoto, AuthorName);
     }
 
     private sealed record TraitsRow(ulong Id, string? District, decimal? PricePerM2Pln, decimal? AreaM2, byte? Rooms, bool? Balcony, bool? Parking, bool? Elevator);
@@ -227,13 +229,13 @@ public sealed class ListingService(MySqlDataSource dataSource) : IListingService
     private sealed record DetailRow(
         ulong Id, string Title, string? Description, string? City, string? District, decimal? Latitude, decimal? Longitude,
         decimal? PricePln, decimal? PricePerM2Pln, decimal? AreaM2, byte? Rooms, byte? Floor, string? Market,
-        string? AdvertiserType, string Source, string Url, DateTime? PublishedAt, DateTime FirstSeenAt, DateTime UpdatedAt)
+        string? AdvertiserType, string Source, string? Url, DateTime? PublishedAt, DateTime FirstSeenAt, DateTime UpdatedAt, string? AuthorName)
     {
         public ListingDetail ToDetail(IReadOnlyList<Photo> photos, EnrichmentRow? enrichment) =>
             new((long)Id, Title, Description, City, District, Latitude, Longitude, PricePln, PricePerM2Pln, AreaM2, Rooms, Floor,
                 ParseEnum<Market>(Market), ParseEnum<AdvertiserType>(AdvertiserType), Source, Url, Utc(PublishedAt),
                 Utc(FirstSeenAt)!.Value, Utc(UpdatedAt)!.Value, photos.Count > 0 ? photos[0] : null, photos,
-                enrichment?.DescriptionMd, enrichment?.ToFeatures());
+                enrichment?.DescriptionMd, enrichment?.ToFeatures(), AuthorName);
     }
 
     private sealed record EnrichmentRow(

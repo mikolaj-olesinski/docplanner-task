@@ -94,7 +94,16 @@ Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs
 
 Worker metrics come from RabbitMQ and `import_runs` rather than from Celery events. The common Celery exporter declares transient non-exclusive queues, which RabbitMQ 4 no longer permits by default.
 
-Run `docker compose down` to stop the stack and keep local data, or `docker compose down --volumes` to start from an empty database. MySQL creates the tables and the Grafana user only when its volume is first initialized, so schema changes need a fresh volume. Grafana, Prometheus, and RabbitMQ Management bind to loopback, and MySQL and AMQP stay on the Compose network.
+Run `docker compose down` to stop the stack and keep local data, or `docker compose down --volumes` to start from an empty database. MySQL creates the tables and the Grafana user only when its volume is first initialized, so an existing volume needs any new schema changes applied explicitly. Grafana, Prometheus, and RabbitMQ Management bind to loopback, and MySQL and AMQP stay on the Compose network.
+
+## Upgrade an existing database for user-published offers
+
+A new MySQL volume already runs `infra/mysql/03-manual-listings.sql` on startup. For an existing volume that already has the account tables, apply the script before starting the updated API. It keeps existing listings, accounts, favorites and photos. Restart the enrichment worker with the updated code so its next job selects imported offers only.
+
+```sh
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --user=root listings' \
+  < infra/mysql/03-manual-listings.sql
+```
 
 ## AI gateway (LiteLLM)
 
