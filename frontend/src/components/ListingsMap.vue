@@ -13,7 +13,10 @@ const el = ref<HTMLDivElement>();
 let map: L.Map | undefined;
 let layer: L.LayerGroup | undefined;
 let zoom: L.Control.Zoom | undefined;
-const markers = new Map<MapPoint, L.Marker>();
+const markers = new Map<MapPoint, { marker: L.Marker; showPrice: boolean }>();
+const priceSize: L.PointTuple = [112, 42];
+const priceAnchor: L.PointTuple = [56, 49];
+const dotIcon = L.divIcon({ className: "pin pin-dot", iconSize: [24, 24], popupAnchor: [0, -8] });
 
 function unitPrice(point: MapPoint) {
   const { pricePln, areaM2 } = point;
@@ -39,37 +42,80 @@ function priceIcon(point: MapPoint) {
   return L.divIcon({
     className: "pin pin-price",
     html: label,
-    iconSize: [110, 40],
-    iconAnchor: [55, 44],
+    iconSize: priceSize,
+    iconAnchor: priceAnchor,
+    popupAnchor: [0, -priceAnchor[1]],
   });
 }
 
 function popup(point: MapPoint) {
   // Built from DOM nodes, so an offer title is never read as HTML.
   const root = document.createElement("div");
-  const link = document.createElement("a");
-  const to = router.resolve({ name: "detail", params: { id: point.id } });
-  link.href = to.href;
-  link.textContent = point.title;
-  link.addEventListener("click", (e) => {
-    e.preventDefault();
-    router.push(to);
-  });
+  root.className = "map-popup-body";
+
+  const title = document.createElement("h2");
+  title.className = "map-popup-title";
+  title.textContent = point.title;
   const price = document.createElement("strong");
+  price.className = "map-popup-price";
   price.textContent = formatPrice(point.pricePln);
-  const facts = document.createElement("div");
-  facts.textContent = [formatArea(point.areaM2), formatRooms(point.rooms)].join(" · ");
-  const total = document.createElement("div");
-  total.append(price);
+  root.append(title, price);
+
   const perM2 = unitPrice(point);
   if (perM2) {
     const unit = document.createElement("div");
     unit.className = "map-popup-unit";
     unit.textContent = perM2;
-    total.append(unit);
+    root.append(unit);
   }
-  root.append(total, link, facts);
+
+  const facts = [];
+  if (point.areaM2 != null) facts.push(formatArea(point.areaM2));
+  if (point.rooms != null) facts.push(formatRooms(point.rooms));
+  if (facts.length) {
+    const summary = document.createElement("div");
+    summary.className = "map-popup-facts";
+    summary.textContent = facts.join(" · ");
+    root.append(summary);
+  }
+
+  const link = document.createElement("a");
+  const to = router.resolve({ name: "detail", params: { id: point.id } });
+  link.className = "primary map-popup-link";
+  link.href = to.href;
+  link.textContent = t("Zobacz ofertę", "View listing");
+  link.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    router.push(to);
+  });
+  root.append(link);
   return root;
+}
+
+function updatePinLabel(point: MapPoint, marker: L.Marker) {
+  const label = [point.title, formatPrice(point.pricePln), unitPrice(point)].filter(Boolean).join(" · ");
+  marker.getElement()?.setAttribute("aria-label", label);
+}
+
+function arrangePins() {
+  if (!map) return;
+  const placed: L.Bounds[] = [];
+
+  for (const [point, entry] of markers) {
+    const at = map.latLngToLayerPoint(entry.marker.getLatLng());
+    const left = at.x - priceAnchor[0] - 4;
+    const top = at.y - priceAnchor[1] - 4;
+    const bounds = L.bounds([left, top], [left + priceSize[0] + 8, top + priceSize[1] + 8]);
+    const showPrice = !placed.some((label) => label.intersects(bounds));
+    if (showPrice) placed.push(bounds);
+    if (showPrice === entry.showPrice) continue;
+
+    entry.showPrice = showPrice;
+    entry.marker.setIcon(showPrice ? priceIcon(point) : dotIcon);
+    updatePinLabel(point, entry.marker);
+    entry.marker.getElement()?.classList.toggle("pin-active", entry.marker.isPopupOpen());
+  }
 }
 
 function localizePopup(popup: L.Popup) {
@@ -85,12 +131,14 @@ function updateLabels() {
     zoomOutTitle: t("Pomniejsz", "Zoom out"),
   }).addTo(map);
 
-  for (const [point, marker] of markers) {
-    marker.setIcon(priceIcon(point));
+  for (const [point, { marker, showPrice }] of markers) {
+    if (showPrice) marker.setIcon(priceIcon(point));
+    updatePinLabel(point, marker);
     const active = marker.isPopupOpen() ? marker.getPopup() : undefined;
     if (active) {
       active.setContent(() => popup(point));
       localizePopup(active);
+      marker.getElement()?.classList.add("pin-active");
     }
   }
 }
@@ -105,15 +153,30 @@ function draw() {
     bounds.extend(at);
     const marker = props.single
       ? L.marker(at, { icon: L.divIcon({ className: "pin pin-single", iconSize: [22, 22] }), keyboard: false })
-      : L.marker(at, { icon: priceIcon(point), title: point.title, riseOnHover: true })
-          .bindPopup(() => popup(point))
-          .on("popupopen", (event: L.PopupEvent) => localizePopup(event.popup));
-    if (!props.single) markers.set(point, marker);
+      : L.marker(at, { icon: dotIcon, title: point.title, riseOnHover: true })
+          .bindPopup(() => popup(point), {
+            className: "listing-map-popup",
+            minWidth: 194,
+            maxWidth: 226,
+            autoPanPadding: [14, 14],
+          })
+          .on("popupopen", (event: L.PopupEvent) => {
+            localizePopup(event.popup);
+            marker.getElement()?.classList.add("pin-active");
+          })
+          .on("popupclose", () => marker.getElement()?.classList.remove("pin-active"));
     marker.addTo(layer);
+    if (!props.single) {
+      markers.set(point, { marker, showPrice: false });
+      updatePinLabel(point, marker);
+    }
   }
   if (!bounds.isValid()) return;
   if (props.single) map.setView(bounds.getCenter(), 15);
-  else map.fitBounds(bounds, { padding: [62, 54], maxZoom: 15 });
+  else {
+    map.fitBounds(bounds, { padding: [62, 54], maxZoom: 15 });
+    arrangePins();
+  }
 }
 
 onMounted(() => {
@@ -123,6 +186,7 @@ onMounted(() => {
     // Leaflet can finish an animated zoom after switching back to the list destroys the map.
     zoomAnimation: false,
   }).setView([50.0647, 19.945], 12);
+  map.on("zoomend resize", arrangePins);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',

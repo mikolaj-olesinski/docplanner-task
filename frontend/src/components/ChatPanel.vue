@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { epoch, start } from "../account";
-import { formatArea, formatPrice, formatRooms } from "../api";
 import { deleteThread, getThread, listThreads, newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
 import { t } from "../locale";
 import { parseMarkdown } from "../markdown";
@@ -54,6 +53,7 @@ const sessions = reactive<Record<ChatMode, Session>>({
 });
 const current = () => sessions[mode.value];
 const modeInfo = () => modes.value.find((m) => m.id === mode.value)!;
+const quickReplies = computed(() => current().messages.length ? current().suggestions : modeInfo().starters);
 
 const history = ref<ThreadInfo[]>([]);
 const showHistory = ref(false);
@@ -201,28 +201,21 @@ function reset() {
                 <template v-for="(piece, q) in splitCitations(part.text)" :key="q">
                   <template v-if="'text' in piece">{{ piece.text }}</template>
                   <!-- Only offers that a tool really returned become links; any other [#id] is dropped. -->
-                  <RouterLink v-else-if="m.cited.has(piece.id)" :to="{ name: 'detail', params: { id: piece.id } }" class="cite">#{{ piece.id }}</RouterLink>
+                  <RouterLink v-else-if="m.cited.has(piece.id)" :to="{ name: 'detail', params: { id: piece.id } }" class="cite" :title="m.cited.get(piece.id)?.title">#{{ piece.id }}</RouterLink>
                 </template>
               </component>
             </component>
           </component>
-          <ul v-if="m.cited.size" class="cards">
-            <li v-for="l in m.cited.values()" :key="l.id">
-              <RouterLink :to="{ name: 'detail', params: { id: l.id } }">
-                <strong>{{ formatPrice(l.price_pln) }}</strong>
-                <span>{{ l.title }}</span>
-                <small>{{ [l.district, formatArea(l.area_m2), formatRooms(l.rooms)].filter(Boolean).join(" · ") }}</small>
-              </RouterLink>
-            </li>
-          </ul>
         </template>
       </div>
       <p v-if="current().status" class="status" role="status">{{ toolLabel(current().status) }}</p>
+      <div v-if="!current().busy && quickReplies.length" class="chips" role="group" :aria-label='t("Szybkie odpowiedzi", "Quick replies")'>
+        <button v-for="suggestion in quickReplies" :key="suggestion" type="button" class="ghost small" @click="send(suggestion)">
+          {{ suggestion }}
+        </button>
+      </div>
     </div>
 
-    <div class="chips" v-if="!current().busy">
-      <button v-for="s in current().messages.length ? current().suggestions : modeInfo().starters" :key="s" type="button" class="ghost small" @click="send(s)">{{ s }}</button>
-    </div>
     <form @submit.prevent="send(draft)">
       <input v-model="draft" type="text" maxlength="1000" :placeholder='t("Napisz wiadomość…", "Write a message…")' :aria-label='t("Wiadomość", "Message")' :disabled="current().busy" />
       <button class="primary" type="submit" :disabled="current().busy || !draft.trim()">{{ t("Wyślij", "Send") }}</button>
@@ -232,7 +225,7 @@ function reset() {
 
 <style scoped>
 .chat-launch { position: fixed; right: 20px; bottom: 20px; z-index: 20; padding: 12px 20px; border-radius: 99px; box-shadow: 0 4px 16px rgba(17, 38, 45, 0.3); }
-.chat { position: fixed; right: 20px; bottom: 20px; z-index: 20; width: min(400px, calc(100vw - 24px)); height: min(620px, calc(100vh - 40px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px rgba(17, 38, 45, 0.3); overflow: hidden; }
+.chat { position: fixed; right: 20px; bottom: 20px; z-index: 20; width: min(440px, calc(100vw - 24px)); height: min(640px, calc(100vh - 40px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px rgba(17, 38, 45, 0.3); overflow: hidden; }
 header { display: flex; gap: 6px; align-items: center; padding: 10px; background: var(--ink); }
 .modes { display: flex; flex: 1; gap: 4px; }
 .modes button { flex: 1; background: transparent; color: #cfdcdf; border-color: #36535b; padding: 6px 10px; }
@@ -248,18 +241,15 @@ header .ghost { color: #fff; border-color: #36535b; }
 .msg.user { justify-self: end; background: var(--teal); color: #fff; }
 .msg.assistant { background: #e6ecea; }
 .msg.failed { background: #f6dcd6; color: #7d2a1d; }
-.cite { font-weight: 600; }
-.cards { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 8px; }
-.cards a { display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: inherit; text-decoration: none; }
-.cards a:hover { border-color: var(--teal); }
-.cards small { color: var(--muted); }
+.cite { color: var(--teal-dark); font-weight: 700; text-underline-offset: 3px; white-space: nowrap; }
+.cite:hover { color: var(--ink); }
 .history { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 6px; align-content: start; }
 .history li { display: flex; gap: 6px; }
 .history .open { flex: 1; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history .open:hover { border-color: var(--teal); }
 .history small { color: var(--muted); margin-right: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
-form input { flex: 1; }
+form input { flex: 1; min-width: 0; }
 @media (max-width: 860px) { .chat { right: 12px; bottom: 12px; height: calc(100vh - 24px); } }
 </style>

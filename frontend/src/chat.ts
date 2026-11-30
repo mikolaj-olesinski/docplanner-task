@@ -133,10 +133,10 @@ const TOOL_LABELS: Record<string, Translation> = {
 };
 export const toolLabel = (name: string) => t(...(TOOL_LABELS[name] ?? ["Pracuję…", "Working…"]));
 
-const CITE = /\[#(\d+)\]/g;
+const CITE = /\[#(\d+)\](?:\(\s*\/oferty\/\1\s*\))?/g;
 export type Piece = { text: string } | { id: number };
 
-/** Splits a text into plain pieces and offer references like [#12]. */
+/** Splits text into plain pieces and offer references, including Markdown links to the same ID. */
 export function splitCitations(text: string): Piece[] {
   const pieces: Piece[] = [];
   let last = 0;
