@@ -49,6 +49,15 @@ const urls = computed(() => {
   return fromGallery.length ? fromGallery : main ? [main] : [];
 });
 const place = computed(() => [listing.value?.district, listing.value?.city].filter(Boolean).join(", "));
+// Only web links are shown: a stored "javascript:" URL must never become a clickable link.
+const sourceHref = computed(() => {
+  try {
+    const url = new URL(listing.value?.sourceUrl ?? "");
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+});
 const sourceName = computed(() => ({ otodom: "Otodom", olx: "OLX" })[listing.value?.source ?? ""] ?? listing.value?.source);
 // Tidy Markdown when the offer was processed, otherwise the original text in paragraphs.
 const blocks = computed(() => {
@@ -136,7 +145,7 @@ function onKey(e: KeyboardEvent) {
             <div><dt>{{ t("Opublikowano", "Published") }}</dt><dd>{{ formatDate(listing.publishedAt) }}</dd></div>
           </dl>
           <FavoriteButton :id="listing.id" :title="listing.title" label />
-          <a v-if="listing.sourceUrl" class="primary link-button" :href="listing.sourceUrl" target="_blank" rel="noopener noreferrer">{{ t(`Zobacz ofertę w ${sourceName}`, `View listing on ${sourceName}`) }}</a>
+          <a v-if="sourceHref" class="primary link-button" :href="sourceHref" target="_blank" rel="noopener noreferrer">{{ t(`Zobacz ofertę w ${sourceName}`, `View listing on ${sourceName}`) }}</a>
         </aside>
       </div>
 

@@ -92,4 +92,5 @@ Search uses MySQL's ngram full-text index in boolean mode: each word becomes a r
 
 ## Not covered yet
 
+- Registering an e-mail that already has an account answers `409` with a clear message, so a visitor can learn whether an address is registered. This is a deliberate trade-off for the demo, where a clear error matters more; the per-address rate limit slows enumeration. A production system would send a confirmation e-mail and answer the same way in both cases.
 - The API uses the importer's MySQL account. Separate accounts with grants for each service's reads and writes would narrow access.
