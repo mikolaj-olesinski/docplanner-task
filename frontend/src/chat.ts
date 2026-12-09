@@ -12,10 +12,20 @@ export interface CitedListing {
   url: string;
 }
 
+/** A piece of an assistant answer, from the `render` tool. `offers` rows come from tool results, not from the model. */
+export type OfferColumn = "price" | "area" | "rooms" | "district" | "price_m2";
+export type ChatBlock =
+  | { type: "text"; markdown: string }
+  | { type: "bullets"; items: string[] }
+  | { type: "numbered"; items: string[] }
+  | { type: "table"; columns: string[]; rows: string[][] }
+  | { type: "offers"; columns: OfferColumn[]; rows: (CitedListing & { price_m2: number | null })[] };
+
 export type ChatEvent =
   | { event: "token"; data: { text: string } }
   | { event: "reset"; data: Record<string, never> }
   | { event: "tool"; data: { name: string } }
+  | { event: "blocks"; data: { blocks: ChatBlock[] } }
   | { event: "suggestions"; data: { options: string[] } }
   | { event: "citations"; data: { listings: CitedListing[]; unverified: number[] } }
   | { event: "error"; data: { message: string } }
@@ -97,6 +107,7 @@ export interface StoredMessage {
   role: "user" | "assistant";
   text: string;
   cited: CitedListing[];
+  blocks?: ChatBlock[];
 }
 
 export interface StoredThread extends ThreadInfo {
@@ -128,6 +139,7 @@ const TOOL_LABELS: Record<string, Translation> = {
   price_stats: ["Liczę statystyki cen…", "Calculating prices…"],
   get_filters: ["Sprawdzam dostępne dzielnice…", "Checking available districts…"],
   set_profile: ["Zapisuję Twoje preferencje…", "Saving your preferences…"],
+  render: ["Układam odpowiedź…", "Preparing the answer…"],
   get_my_favorites: ["Czytam Twoje ulubione…", "Checking your favorites…"],
   recommend_for_me: ["Dobieram oferty do Twoich ulubionych…", "Finding listings like your favorites…"],
 };

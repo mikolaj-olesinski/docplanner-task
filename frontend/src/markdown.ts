@@ -1,4 +1,4 @@
-// The enrichment worker only adds paragraphs, "- " bullets and **bold**. Rendering those three
+// The enrichment worker only adds paragraphs, "- " bullets and **bold**; "1." lines count as bullets. Rendering those three
 // as Vue nodes (never as HTML) keeps this tiny and free of injection risk.
 export interface Inline {
   text: string;
@@ -25,7 +25,7 @@ export function parseMarkdown(markdown: string): Block[] {
   };
   for (const raw of markdown.split("\n")) {
     const line = raw.trim();
-    const bullet = /^[-*]\s+(.*)$/.exec(line);
+    const bullet = /^(?:[-*]|\d+[.)])\s+(.*)$/.exec(line);
     if (bullet) {
       flush();
       const last = blocks[blocks.length - 1];

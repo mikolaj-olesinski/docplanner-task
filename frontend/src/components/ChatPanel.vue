@@ -3,14 +3,15 @@ import { computed, nextTick, reactive, ref, watch } from "vue";
 import { epoch, start } from "../account";
 import { attach, attached, chatRequest, clearAttached, detach, DRAG_TYPE, dragging, MAX_ATTACHED } from "../attach";
 import { formatPrice } from "../api";
-import { deleteThread, getThread, listThreads, newThreadId, sendMessage, splitCitations, toolLabel, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
+import { deleteThread, getThread, listThreads, newThreadId, sendMessage, toolLabel, type ChatBlock, type ChatMode, type CitedListing, type ThreadInfo } from "../chat";
 import { t } from "../locale";
-import { parseMarkdown } from "../markdown";
+import ChatBlocks from "./ChatBlocks.vue";
 
 interface Message {
   role: "user" | "assistant";
   text: string;
   cited: Map<number, CitedListing>;
+  blocks?: ChatBlock[];
   failed?: boolean;
 }
 interface Session {
@@ -65,7 +66,7 @@ let restored = -1; // the epoch whose conversations are on screen
 function fill(mode: ChatMode, thread: Awaited<ReturnType<typeof getThread>>) {
   Object.assign(sessions[mode], {
     threadId: thread.threadId,
-    messages: thread.messages.map((m) => ({ role: m.role, text: m.text, cited: new Map(m.cited.map((l) => [l.id, l])) })),
+    messages: thread.messages.map((m) => ({ role: m.role, text: m.text, cited: new Map(m.cited.map((l) => [l.id, l])), blocks: m.blocks })),
     suggestions: thread.suggestions,
     status: "",
     busy: false,
@@ -163,6 +164,9 @@ async function send(text: string) {
         reply.text = "";
       } else if (e.event === "tool") {
         session.status = e.data.name;
+      } else if (e.event === "blocks") {
+        session.status = "";
+        reply.blocks = e.data.blocks;
       } else if (e.event === "suggestions") {
         session.suggestions = e.data.options;
       } else if (e.event === "citations") {
@@ -220,17 +224,7 @@ function reset() {
       <div v-for="(m, i) in current().messages" :key="i" class="msg" :class="[m.role, { failed: m.failed }]">
         <p v-if="m.role === 'user'">{{ m.text }}</p>
         <template v-else>
-          <component :is="block.list ? 'ul' : 'p'" v-for="(block, b) in parseMarkdown(m.text)" :key="b">
-            <component :is="block.list ? 'li' : 'span'" v-for="(item, k) in block.items" :key="k">
-              <component :is="part.bold ? 'strong' : 'span'" v-for="(part, p) in item" :key="p">
-                <template v-for="(piece, q) in splitCitations(part.text)" :key="q">
-                  <template v-if="'text' in piece">{{ piece.text }}</template>
-                  <!-- Only offers that a tool really returned become links; any other [#id] is dropped. -->
-                  <RouterLink v-else-if="m.cited.has(piece.id)" :to="{ name: 'detail', params: { id: piece.id } }" class="cite" :title="m.cited.get(piece.id)?.title">#{{ piece.id }}</RouterLink>
-                </template>
-              </component>
-            </component>
-          </component>
+          <ChatBlocks :blocks="m.blocks?.length ? m.blocks : [{ type: 'text', markdown: m.text }]" :cited="m.cited" />
         </template>
       </div>
       <p v-if="current().status" class="status" role="status">{{ toolLabel(current().status) }}</p>
@@ -269,14 +263,12 @@ header .ghost { color: #fff; border-color: #36535b; }
 .log { flex: 1; overflow-y: auto; padding: 12px; display: grid; gap: 10px; align-content: start; }
 .intro, .status { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .msg { max-width: 92%; padding: 8px 12px; border-radius: 10px; font-size: 0.95rem; overflow-wrap: anywhere; }
-.msg p { margin: 0 0 6px; }
-.msg > :last-child { margin-bottom: 0; }
-.msg ul { margin: 0 0 6px; padding-left: 1.2em; }
+.msg :deep(p) { margin: 0 0 6px; }
+.msg > :deep(:last-child) { margin-bottom: 0; }
+.msg :deep(ul), .msg :deep(ol) { margin: 0 0 6px; padding-left: 1.2em; }
 .msg.user { justify-self: end; background: var(--teal); color: #fff; }
 .msg.assistant { background: #e6ecea; }
 .msg.failed { background: #f6dcd6; color: #7d2a1d; }
-.cite { color: var(--teal-dark); font-weight: 700; text-underline-offset: 3px; white-space: nowrap; }
-.cite:hover { color: var(--ink); }
 .history { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .history li { display: flex; gap: 6px; }
 .history .open { flex: 1; min-width: 0; text-align: left; background: var(--panel); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
