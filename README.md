@@ -55,6 +55,7 @@ Use the default Compose stack for the API, then run `npm ci` and `npm run dev` f
 - [Architecture](docs/architecture.md): components, import flow, read flow, data rules.
 - [Infrastructure](docs/infrastructure.md): queues, workers, database schema, photos, dashboards, LiteLLM, tests.
 - [Workers](docs/worker.md): what each worker does, when it runs, fetching, normalization, retries, and LLM enrichment step by step.
+- [Database](docs/database.md): tables, indexes, how imports, enrichment, and the API write and read, and where it stops scaling.
 - [API](docs/api.md): endpoints, query parameters, contract rules.
 - [Concurrency](docs/concurrency.md): deadlocks, retry, rate limits, what scales.
 - [AI chat](docs/chat.md): advisor and conversation modes, MCP tools, LangGraph agent, how answers are checked.

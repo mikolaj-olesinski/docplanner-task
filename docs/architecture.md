@@ -32,7 +32,7 @@ flowchart LR
 | Import CLI | `scripts/import.sh` | Publishes one task per source to RabbitMQ and prints the run ID |
 | RabbitMQ | `compose.yaml` | One quorum queue per source, a retry path with delays, and the dead-letter queue `listings.failed` |
 | Workers | `worker/` | Python and Celery. One worker per source reads the portal, normalizes offers, downloads photos, and writes to MySQL. See the [workers guide](worker.md) |
-| MySQL 8 | `infra/mysql/01-schema.sql` | Listings, photos, and import runs. Full-text search with the ngram parser |
+| MySQL 8 | `infra/mysql/01-schema.sql` | Listings, photos, and import runs. Full-text search with the ngram parser. See the [database guide](database.md) |
 | Photo volume | Docker volume `photos-data` | Photo files written by the workers, read by the API |
 | API | `src/Docplanner.Listings.Api/` | Search, filters, sorting, paging, details, and photo files. See the [API guide](api.md) |
 | Frontend | `frontend/` | List and detail pages. See the [frontend guide](frontend.md) |
