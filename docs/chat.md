@@ -12,6 +12,49 @@ flowchart LR
     MCP -->|"GET /api/listings…"| API["Listings API"]
 ```
 
+## How one question is answered
+
+The agent is a loop of two steps. The model cannot see any offer by itself: it asks for a tool, the program runs it, and the result goes back to the model.
+
+```mermaid
+flowchart TD
+    S(["start"]) --> A["agent: call the model"]
+    A -->|"the model asks for a tool"| T["tools: run it"]
+    T -->|"result"| A
+    A -->|"the model answers"| E(["end"])
+```
+
+Example, "show me 2 rooms up to 600,000": the model asks for `search_listings`, the tool calls `GET /api/listings`, the model reads the offers and answers with `[#id]` citations.
+
+| File | Responsibility |
+| --- | --- |
+| `chat/app.py` | The HTTP endpoints: session check, limits, favorites, streaming the answer |
+| `chat/agent.py` | The LangGraph graph, the system prompts, the citation check |
+| `chat/mcp_server.py` | The list of tools the model may call (`@mcp.tool()`) |
+| `chat/tools.py` | What each tool does with API data |
+| `chat/api.py` | Read-only HTTP client for the listings API |
+| `chat/identity.py` | Carries the session token to the tools |
+| `chat/store.py` | Conversation list and rate limit counters |
+
+How the tools know who is asking, without the model knowing:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant C as chat (app.py)
+    participant M as listings-mcp
+    participant A as Listings API
+
+    B->>C: question + session cookie
+    C->>A: GET /api/me with the cookie
+    A-->>C: the user
+    Note over C: the token is kept for this turn only, outside the prompt
+    C->>M: tool call + X-Session-Token header
+    M->>A: request with the cookie
+    A-->>M: this user's data
+    M-->>C: tool result
+```
+
 ## Services
 
 Both services are built from `chat/` (one image, two commands) and defined in the `ai` profile of `compose.yaml`.
@@ -70,6 +113,15 @@ On the favorites page a visitor can tick up to five offers and press "Add to cha
 - An empty search result carries a hint not to invent offers; an API refusal (for example `minPrice` above `maxPrice`) is returned to the model as an error it can correct.
 - Limits: messages up to 1,000 characters, 20 messages per client and minute (`CHAT_RATE_LIMIT`), no tool that changes anything.
 - The model can still misread a question or summarize badly; the check guarantees that a linked offer exists in the results of this turn, not that the sentence around it is right.
+
+## Where it falls short
+
+| Weakness | Effect | Fix |
+| --- | --- | --- |
+| The tool server has no authentication of its own | Anyone inside the Compose network can call the search tools. It publishes no port, and the favorite tools still need a session token | Authentication between the services |
+| `set_profile` only adds or changes values | A limit given earlier cannot be removed by saying "skip" later | An explicit way to clear a field |
+| `search_listings` loads the detail of every result | Up to 10 extra API calls per search | Return the facts in the search response |
+| Answer quality is not measured | A prompt or model change can make answers worse unnoticed | A small set of questions with expected tool calls and facts |
 
 ## The stream
 

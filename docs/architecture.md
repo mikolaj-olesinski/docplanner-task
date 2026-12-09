@@ -34,7 +34,7 @@ flowchart LR
 | Workers | `worker/` | Python and Celery. One worker per source reads the portal, normalizes offers, downloads photos, and writes to MySQL. See the [workers guide](worker.md) |
 | MySQL 8 | `infra/mysql/01-schema.sql` | Listings, photos, and import runs. Full-text search with the ngram parser. See the [database guide](database.md) |
 | Photo volume | Docker volume `photos-data` | Photo files written by the workers, read by the API |
-| API | `src/Docplanner.Listings.Api/` | Search, filters, sorting, paging, details, and photo files. See the [API guide](api.md) |
+| API | `src/Docplanner.Listings.Api/` | Search, filters, sorting, paging, details, and photo files. See the [API guide](api.md) and the [backend guide](backend.md) |
 | Frontend | `frontend/` | List and detail pages. See the [frontend guide](frontend.md) |
 | Grafana and Prometheus | `infra/` | Dashboards for imports, data quality, and queues. See [dashboards](infrastructure.md#dashboards) |
 | Enrichment worker | `worker/enrich.py` | Reads each new or changed description through LiteLLM and stores Markdown and structured facts. See [LLM enrichment](infrastructure.md#llm-enrichment) |
