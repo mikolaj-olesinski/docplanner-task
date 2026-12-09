@@ -38,11 +38,11 @@ The MCP server is a separate process on purpose: the tools can be reused by any 
 
 `get_my_favorites` and `recommend_for_me` take no arguments. Who the visitor is never passes through the model: the chat service puts the session token into a context variable for the turn, the MCP client adds it to every request as the `X-Session-Token` header (`identity.py`), and the tool reads the header and calls the API with it as the session cookie. A tool call cannot ask for another user's data because there is no user parameter to fill in.
 
-The agent also has one local tool: `set_profile` (saves what the user wants into the graph state). Answer buttons are not a tool: the model ends a question with a last line `[[opcje: a | b | c]]`, the service cuts it from the stream and sends it as a `suggestions` event (one model call less, and no repeated question).
+The agent also has two local tools. `set_profile` saves what the user wants into the graph state. `render` shows a structured answer: a list of blocks (`text`, `bullets`, `numbered`, `table`, `offers`) and optional answer buttons (`options`). In an `offers` block the model gives only ids and column names (`price`, `area`, `rooms`, `district`, `price_m2`); the service fills in the numbers from the tool results and drops ids no tool returned. Limits: 25 rows, 6 columns, 12 list items. A successful `render` ends the turn, so the model cannot repeat the answer as text. A single short answer stays plain text, and its answer buttons are a last line `[[opcje: a | b | c]]` that the service cuts from the stream and sends as a `suggestions` event.
 
 ## The agent
 
-One LangGraph graph: `agent → tools → agent … → answer`, with a MySQL checkpointer (`langgraph-checkpoint-mysql`) keyed by user and `threadId`. A turn is limited to 20 graph steps and 900 output tokens.
+One LangGraph graph: `agent → tools → agent … → answer`, with a MySQL checkpointer (`langgraph-checkpoint-mysql`) keyed by user and `threadId`. A turn is limited to 20 graph steps and 1500 output tokens.
 
 - `mode` is part of the state and only changes the system prompt. *Advisor* asks one question per message (budget, rooms, district, must-haves, fee), saves each answer with `set_profile`, searches once enough is known and offers to narrow or show similar offers. *Conversation* picks tools freely.
 - The profile is injected into the system prompt on every call, so it survives the history limit (the last 16 messages are sent to the model).
@@ -73,7 +73,7 @@ On the favorites page a visitor can tick up to five offers and press "Add to cha
 
 ## The stream
 
-`GET /api/chat/threads[?mode=]` lists the user's conversations (`threadId`, `mode`, `title`, `updatedAt`, newest first), `GET /api/chat/threads/{threadId}` returns one with its `messages` (`role`, `text`, `cited`) and `suggestions`, and `DELETE` removes it (`204`; `404` for a thread that is not the user's).
+`GET /api/chat/threads[?mode=]` lists the user's conversations (`threadId`, `mode`, `title`, `updatedAt`, newest first), `GET /api/chat/threads/{threadId}` returns one with its `messages` (`role`, `text`, `cited`, `blocks`) and `suggestions`, and `DELETE` removes it (`204`; `404` for a thread that is not the user's).
 
 `POST /api/chat` with `{ "threadId": "<8-64 letters, digits, dashes>", "message": "...", "mode": "advisor" | "chat" }` answers `text/event-stream` with these events:
 
@@ -82,6 +82,7 @@ On the favorites page a visitor can tick up to five offers and press "Add to cha
 | `token` | `{ "text": "..." }` part of the answer |
 | `reset` | `{}` discard the text received so far: the model wrote something before a lookup, and the real answer follows the results |
 | `tool` | `{ "name": "search_listings" }` the agent started a tool (the UI shows "Szukam ofert…") |
+| `blocks` | `{ "blocks": [...] }` the structured answer from `render`, with `offers` rows resolved; sent once, after the lookups (no token streaming) |
 | `suggestions` | `{ "options": ["do 600 tys.", "pomiń"] }` |
 | `citations` | `{ "listings": [{ "id", "title", ... }], "unverified": [99] }` |
 | `error` | `{ "message": "..." }` the turn failed; the stream still ends with `done` |

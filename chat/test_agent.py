@@ -97,6 +97,86 @@ async def collect(graph, message="cześć", mode="chat", thread="t-1"):
     return [e async for e in agent.run_chat(graph, thread, message, mode)]
 
 
+@tool
+def priced_search() -> str:
+    """Search."""
+    return json.dumps(
+        {
+            "listings": [
+                {
+                    "id": 12,
+                    "title": "Dwa pokoje",
+                    "district": "Podgórze",
+                    "price_pln": 500000,
+                    "area_m2": 40,
+                    "rooms": 2,
+                    "url": "/oferty/12",
+                }
+            ]
+        }
+    )
+
+
+class RenderTests(unittest.IsolatedAsyncioTestCase):
+    def graph(self, script):
+        model = ScriptedModel(script=script, calls=[])
+        return model, agent.build_graph(model, [priced_search], InMemorySaver())
+
+    async def test_render_shows_blocks_ends_the_turn_and_takes_numbers_from_tools(self):
+        render = call(
+            "render",
+            {
+                "blocks": [
+                    {"type": "text", "markdown": "Najtańsze:"},
+                    {"type": "offers", "ids": [12, 99], "columns": ["price", "price_m2", "bogus"]},
+                    {"type": "table", "columns": ["A", "B"], "rows": [["1", "[#12]"]]},
+                ],
+                "options": ["Zawęź", "Pokaż podobne"],
+            },
+            id="r1",
+        )
+        model, graph = self.graph([call("priced_search", {}), render])
+        events = await collect(graph)
+        self.assertEqual(len(model.calls), 2)  # no model call after render
+        names = [e for e, _ in events]
+        self.assertEqual(names, ["tool", "tool", "blocks", "suggestions", "citations"])
+        blocks = dict(events)["blocks"]["blocks"]
+        self.assertEqual(blocks[1]["columns"], ["price", "price_m2"])
+        self.assertEqual(
+            [(r["id"], r["price_m2"]) for r in blocks[1]["rows"]], [(12, 12500)]
+        )  # #99 dropped
+        self.assertEqual(dict(events)["suggestions"], {"options": ["Zawęź", "Pokaż podobne"]})
+        self.assertEqual([x["id"] for x in dict(events)["citations"]["listings"]], [12])
+
+    async def test_a_broken_render_call_is_answered_with_an_error_and_the_model_retries(self):
+        bad = call(
+            "render", {"blocks": [{"type": "table", "columns": ["A"], "rows": [["1", "2"]]}]}
+        )
+        model, graph = self.graph([bad, AIMessage(content="Zwykły tekst.")])
+        events = await collect(graph)
+        self.assertEqual(len(model.calls), 2)
+        self.assertNotIn("blocks", [e for e, _ in events])
+
+    async def test_history_restores_the_rendered_answer(self):
+        render = call(
+            "render",
+            {
+                "blocks": [{"type": "offers", "ids": [12]}, {"type": "bullets", "items": ["a"]}],
+                "options": ["tak"],
+            },
+            id="r1",
+        )
+        _, graph = self.graph([call("priced_search", {}), render])
+        await collect(graph)
+        state = await graph.aget_state({"configurable": {"thread_id": "t-1"}})
+        shown, suggestions = agent.history(state.values["messages"])
+        self.assertEqual([m["role"] for m in shown], ["user", "assistant"])
+        self.assertEqual([b["type"] for b in shown[1]["blocks"]], ["offers", "bullets"])
+        self.assertEqual(shown[1]["blocks"][0]["rows"][0]["price_m2"], 12500)
+        self.assertEqual([x["id"] for x in shown[1]["cited"]], [12])
+        self.assertEqual(suggestions, ["tak"])
+
+
 class GraphTests(unittest.IsolatedAsyncioTestCase):
     async def test_tool_result_flows_back_and_cited_offer_is_verified(self):
         _, graph = make_graph(

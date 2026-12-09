@@ -41,6 +41,57 @@ test("czat odpowiada strumieniem i pokazuje po jednym linku do zweryfikowanych o
   expect(String(requests[0].threadId).length).toBeGreaterThanOrEqual(8);
 });
 
+test("czat pokazuje tabelę ofert, listę numerowaną i wypunktowaną z bloków", async ({ page }) => {
+  await mockApi(page);
+  await mockChat(page, [
+    sse([
+      ["tool", { name: "render" }],
+      [
+        "blocks",
+        {
+          blocks: [
+            { type: "text", markdown: "Najtańsze oferty:" },
+            { type: "offers", columns: ["price", "area", "price_m2"], rows: [{ ...offer, price_m2: 11698 }] },
+            { type: "numbered", items: ["Pierwsza [#3]", "Druga **ważna**"] },
+            { type: "bullets", items: ["balkon", "winda [#99]"] },
+            { type: "table", columns: ["Cecha", "Wartość"], rows: [["Piętro", "2"]] },
+          ],
+        },
+      ],
+      ["suggestions", { options: ["Zawęź"] }],
+      ["citations", { listings: [offer], unverified: [99] }],
+      ["done", {}],
+    ]),
+  ]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByRole("radio", { name: "Rozmowa" }).click();
+  await page.getByLabel("Wiadomość").fill("Pokaż oferty");
+  await page.getByRole("button", { name: "Wyślij" }).click();
+
+  const reply = page.locator(".msg.assistant");
+  await expect(reply).toContainText("Najtańsze oferty:");
+  const offers = reply.locator("table").first();
+  await expect(offers.locator("th")).toHaveText(["Oferta", "Cena", "Metraż", "zł/m²"]);
+  await expect(offers.getByRole("link", { name: "#3" })).toHaveAttribute("href", "/oferty/3");
+  await expect(offers.locator("tbody td").nth(1)).toContainText("503");
+  await expect(reply.locator("ol li")).toHaveText(["Pierwsza #3", "Druga ważna"]);
+  await expect(reply.locator("ul li")).toHaveText(["balkon", "winda"]); // #99 was never returned by a tool
+  await expect(reply.locator("table").nth(1).locator("td")).toHaveText(["Piętro", "2"]);
+  await expect(page.getByRole("log").getByRole("button", { name: "Zawęź" })).toBeVisible();
+});
+
+test("lista numerowana zapisana jako tekst jest rozbita na osobne punkty", async ({ page }) => {
+  await mockApi(page);
+  await mockChat(page, [sse([["token", { text: "Oferty:\n1. Pierwsza\n2. Druga" }], ["citations", { listings: [], unverified: [] }], ["done", {}]])]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Asystent AI" }).click();
+  await page.getByRole("radio", { name: "Rozmowa" }).click();
+  await page.getByLabel("Wiadomość").fill("hej");
+  await page.getByRole("button", { name: "Wyślij" }).click();
+  await expect(page.locator(".msg.assistant li")).toHaveText(["Pierwsza", "Druga"]);
+});
+
 test("doradca pokazuje przyciski odpowiedzi i trzyma osobną rozmowę od trybu rozmowy", async ({ page }) => {
   await mockApi(page);
   const requests = await mockChat(page, [
