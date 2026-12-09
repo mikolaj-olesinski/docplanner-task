@@ -89,8 +89,11 @@ Start `docker compose --profile monitoring up --build --detach --wait`. Open Gra
 | [Listings data](http://127.0.0.1:3000/d/listings-data) | Listing count, cross-listed pairs, the Kraków 40–80 m² count, photos stored, missing values and photos per listing by source, price per m² by district, area bands, table and index size | MySQL `listings` |
 | [LLM enrichment](http://127.0.0.1:3000/d/listings-enrichment) | Coverage, extracted facts (yes, no, unknown), tokens per model, recent runs, recent failures | MySQL `listing_enrichment`, `enrichment_runs` |
 | [Queues and workers](http://127.0.0.1:3000/d/listings-queues) | Consumers per queue (a worker is online when its queue has one), dead-lettered jobs, queue depth, delivery and acknowledgement rates, broker connections and memory | Prometheus, scraping RabbitMQ's built-in exporter |
+| [Resource usage](http://127.0.0.1:3000/d/listings-resources) | CPU, memory and network per Compose service (database, API, workers, chat, gateway, frontend), now and over time | Prometheus, scraping cAdvisor |
 
 Grafana reads MySQL as `grafana_reader`, which can only select from `import_runs`, `listings`, `listing_photos`, `listing_enrichment`, and `enrichment_runs`. [RabbitMQ Management](http://127.0.0.1:15672) remains available with `RABBITMQ_USER` and `RABBITMQ_PASSWORD` for inspecting individual messages.
+
+cAdvisor reads the host's cgroups through read-only mounts of `/`, `/sys`, `/var/run` and `/var/lib/docker`, so it needs a Docker host with those paths. It shows containers only, not request latency or query times; those would need metrics from the API and a MySQL exporter.
 
 Worker metrics come from RabbitMQ and `import_runs` rather than from Celery events. The common Celery exporter declares transient non-exclusive queues, which RabbitMQ 4 no longer permits by default.
 
