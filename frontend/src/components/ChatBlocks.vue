@@ -44,7 +44,7 @@ const cell = (row: CitedListing & { price_m2: number | null }, column: OfferColu
         <thead><tr><th v-for="(column, c) in block.columns" :key="c" scope="col">{{ column }}</th></tr></thead>
         <tbody>
           <tr v-for="(row, r) in block.rows" :key="r">
-            <td v-for="(value, c) in row" :key="c"><ChatInline :parts="inline(value)" :cited="cited" /></td>
+            <td v-for="(value, c) in row" :key="c"><div class="clip" :title="value"><ChatInline :parts="inline(value)" :cited="cited" /></div></td>
           </tr>
         </tbody>
       </table>
@@ -60,7 +60,7 @@ const cell = (row: CitedListing & { price_m2: number | null }, column: OfferColu
         </thead>
         <tbody>
           <tr v-for="row in block.rows" :key="row.id">
-            <td><RouterLink :to="{ name: 'detail', params: { id: row.id } }" class="cite" :title="row.title">#{{ row.id }}</RouterLink> {{ row.title }}</td>
+            <td><div class="clip" :title="row.title"><RouterLink :to="{ name: 'detail', params: { id: row.id } }" class="cite">#{{ row.id }}</RouterLink> {{ row.title }}</div></td>
             <td v-for="column in block.columns" :key="column">{{ cell(row, column) }}</td>
           </tr>
         </tbody>
@@ -74,8 +74,10 @@ const cell = (row: CitedListing & { price_m2: number | null }, column: OfferColu
 table { border-collapse: collapse; font-size: 0.85rem; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { font-weight: 700; white-space: nowrap; }
-td:first-child { min-width: 170px; overflow-wrap: normal; }
+td:first-child { min-width: 150px; }
 td:not(:first-child) { white-space: nowrap; }
+/* Long titles and cells are cut after two lines; the full text is in the tooltip. */
+.clip { max-width: 190px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .cite { color: var(--teal-dark); font-weight: 700; text-underline-offset: 3px; white-space: nowrap; }
 .cite:hover { color: var(--ink); }
 </style>
