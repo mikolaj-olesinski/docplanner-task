@@ -132,6 +132,18 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # CPU, memory and network use of every container, for the Resource usage dashboard. It reads the host's cgroups through
+  # the mounts documented by cAdvisor, needs no published port, and sees only Docker containers.
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:v0.61.1
+    command: ["--docker_only=true", "--housekeeping_interval=10s"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
   # Records what the gateway spends. LiteLLM enforces its spending limit (max_budget in infra/litellm/config.yaml)
   # only when it has a database to keep the total in.
   litellm-db:

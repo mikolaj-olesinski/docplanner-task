@@ -22,12 +22,16 @@ class Grafana:
         ) as response:
             return json.load(response)
 
-    def panels(self, uid, time_from="now-24h"):
-        """Run every panel's first query and return its rows by panel title."""
+    def panels(self, uid, time_from="now-24h", replace=None):
+        """Run every panel's first query and return its rows by panel title.
+
+        `replace` is an (old, new) pair applied to each query text, for dashboard variables."""
         dashboard = self.request(f"/api/dashboards/uid/{uid}")["dashboard"]
         results = {}
         for panel in dashboard["panels"]:
             query = dict(panel["targets"][0], datasource=panel["datasource"])
+            if replace:
+                query["expr"] = query["expr"].replace(*replace)
             # The MySQL time macro truncates the end of the range to whole seconds.
             payload = {"queries": [query], "from": time_from, "to": "now+1m"}
             result = self.request("/api/ds/query", payload)["results"][query["refId"]]
@@ -96,11 +100,32 @@ def check_queues(grafana, timeout=60):
         time.sleep(3)
 
 
+def check_resources(grafana, timeout=90):
+    """cAdvisor is scraped every 10 seconds, so wait until the database and the API show their memory.
+
+    The project variable is replaced by a match for any Compose project."""
+    deadline = time.monotonic() + timeout
+    while True:
+        results = grafana.panels(
+            "listings-resources", "now-5m", replace=('="$project"', '=~".+"')
+        )
+        rows = results["Memory now"]
+        services = {
+            row.get("container_label_com_docker_compose_service") for row in rows if row.get("Value")
+        }
+        if {"api", "mysql"} <= services:
+            return
+        if time.monotonic() > deadline:
+            raise AssertionError(services)
+        time.sleep(3)
+
+
 if __name__ == "__main__":
     grafana = Grafana(sys.argv[1].rstrip("/"), os.environ["GRAFANA_ADMIN_PASSWORD"])
     check_imports(grafana)
     check_data(grafana)
     check_queues(grafana)
+    check_resources(grafana)
     print(
-        "Grafana shows both sources and workers, retries, the terminal failure, data coverage, and queue consumers."
+        "Grafana shows both sources and workers, retries, the terminal failure, data coverage, queue consumers, and container resources."
     )
